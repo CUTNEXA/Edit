@@ -1,27 +1,26 @@
 /* ==========================================================================
-   CUTNEXA — Headless CMS Integration & UI Controller
-   Fetches live portfolio, profile, experience, and education JSON from the
-   Google Apps Script Web App API with resilient fallback & caching.
+   CUTNEXA — Portfolio Data Sync & UI Controller
+   Fetches synced static portfolio data from ./data.json with local caching.
    ========================================================================== */
 
 (() => {
   'use strict';
 
-  const CMS_API_URL =
-    'https://script.google.com/macros/s/AKfycby5NABLXk76HLf7u2vWjrGRjk0lHMlt0G7z8oqaQAyQ3xBp2B9cXBrOoLEd2Il1BPQ9wQ/exec';
-  const CACHE_KEY = 'cutnexa_cms_cache_v1';
+  const DATA_URL = './data.json';
+  const CACHE_KEY = 'cutnexa_data_cache_v1';
+  const DEFAULT_BRAND = 'CUTNEXA';
 
-  // Static fallback defaults used ONLY if the live CMS fetch fails
-  // (Brand name "CUTNEXA" is always hardcoded in index.html.)
+  // Static fallback defaults used only if ./data.json is unavailable
   const FALLBACK_PROFILE = {
+    'Website Name': DEFAULT_BRAND,
     Name: 'Rakibul Malithya',
     Headline: 'Video Editor & Motion Graphics Artist crafting sharp, story-driven visuals.',
     Bio_Short:
       'Transforming raw footage into high-retention edits, kinetic typography, and polished motion graphics for creators, agencies, and modern brands.',
     About_Text:
-      'I am Rakibul Malithya, the founder of CUTNEXA — a video editing and motion graphics practice based in Buro Shibtala, Rajarhat, Kolkata (originally from Saguna, Natidanga, Karimpur, Nadia, 741152).\n\nEvery frame is cut with rhythm, clarity, and narrative intent. From fast-paced social reels and commercial campaigns to sleek title sequences and brand visuals, my goal is to turn ideas into memorable motion that holds attention from the very first second.',
-    Current_Location: 'Buro Shibtala, Rajarhat, Kolkata, West Bengal, IN',
-    Hometown: 'Saguna, Natidanga, Karimpur, Nadia, 741152',
+      'I am Rakibul Malithya, the founder of CUTNEXA — a video editing and motion graphics practice based in Kolkata (originally from Karimpur, Nadia).\n\nEvery frame is cut with rhythm, clarity, and narrative intent. From fast-paced social reels and commercial campaigns to sleek title sequences and brand visuals, my goal is to turn ideas into memorable motion that holds attention from the very first second.',
+    Current_Location: 'Kolkata',
+    Hometown: 'Karimpur, Nadia',
     Portfolio_URL: 'https://vdoadtr.github.io/video-lab/',
     Email: '',
     LinkedIn_URL: '',
@@ -32,6 +31,7 @@
   };
 
   const state = {
+    brandName: DEFAULT_BRAND,
     profile: { ...FALLBACK_PROFILE },
     portfolio: [],
     experience: [],
@@ -49,6 +49,9 @@
     els.navLinks = Array.from(document.querySelectorAll('.nav-link'));
     els.mobileNavLinks = Array.from(document.querySelectorAll('.mobile-nav-link'));
 
+    els.navBrandLink = document.getElementById('nav-brand-link');
+    els.navBrandWordmark = document.getElementById('nav-brand-wordmark');
+    els.heroBrandTitle = document.getElementById('hero-brand-title');
     els.heroFounderName = document.getElementById('hero-founder-name');
     els.heroLocation = document.getElementById('hero-location');
     els.heroHeadline = document.getElementById('hero-headline');
@@ -66,6 +69,7 @@
     els.portfolioFilters = document.getElementById('portfolio-filters');
     els.portfolioGrid = document.getElementById('portfolio-grid');
 
+    els.aboutBrandName = document.getElementById('about-brand-name');
     els.aboutPersonLabel = document.getElementById('about-person-label');
     els.aboutText = document.getElementById('about-text');
     els.aboutCurrentLocation = document.getElementById('about-current-location');
@@ -75,6 +79,7 @@
     els.experienceList = document.getElementById('experience-list');
     els.educationGrid = document.getElementById('education-grid');
 
+    els.contactBrandName = document.getElementById('contact-brand-name');
     els.contactEmailLink = document.getElementById('contact-email-link');
     els.contactEmailLabel = document.getElementById('contact-email-label');
     els.copyEmailBtn = document.getElementById('copy-email-btn');
@@ -83,7 +88,15 @@
     els.contactFallbackNote = document.getElementById('contact-fallback-note');
     els.socialLinks = document.getElementById('social-links');
 
+    els.footerBrandLink = document.getElementById('footer-brand-link');
+    els.footerBrandWordmark = document.getElementById('footer-brand-wordmark');
+    els.footerFounderName = document.getElementById('footer-founder-name');
+    els.footerLocation = document.getElementById('footer-location');
     els.footerYear = document.getElementById('footer-year');
+    els.footerCopyBrand = document.getElementById('footer-copy-brand');
+    els.footerCopyFounder = document.getElementById('footer-copy-founder');
+
+    els.schemaJsonLd = document.getElementById('schema-jsonld');
 
     els.videoModal = document.getElementById('video-modal');
     els.modalCategory = document.getElementById('modal-category');
@@ -140,17 +153,64 @@
       .map((entry) => entry.item);
   }
 
+  function getBrandName(profile) {
+    if (!profile || typeof profile !== 'object') return DEFAULT_BRAND;
+    return (
+      cleanString(profile['Website Name']) ||
+      cleanString(profile.Website_Name) ||
+      cleanString(profile.WebsiteName) ||
+      DEFAULT_BRAND
+    );
+  }
+
+  function getField(profile, candidates) {
+    if (!profile || typeof profile !== 'object') return '';
+    for (const key of candidates) {
+      const val = cleanString(profile[key]);
+      if (val) return val;
+    }
+    const lowerMap = {};
+    Object.keys(profile).forEach((k) => {
+      lowerMap[k.toLowerCase()] = profile[k];
+    });
+    for (const key of candidates) {
+      const val = cleanString(lowerMap[key.toLowerCase()]);
+      if (val) return val;
+    }
+    return '';
+  }
+
   function extractUrl(raw) {
     const str = cleanString(raw);
     if (!str) return '';
 
     // Handle markdown-wrapped URLs such as [https://...](https://...)
-    const mdMatch = str.match(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/i);
-    const candidate = mdMatch ? mdMatch[1] : str;
+    const mdMatch = str.match(/\[[^\]]*\]\(([^)\s]+)\)/i);
+    let candidate = (mdMatch ? mdMatch[1] : str).trim();
+    if (!candidate) return '';
+
+    // Reject explicitly unsafe or non-web schemes
+    if (/^(?:javascript|data|vbscript|mailto|tel):/i.test(candidate)) {
+      return '';
+    }
+
+    // Normalize protocol-relative or bare domain URLs (e.g. linkedin.com/in/editan)
+    if (candidate.startsWith('//')) {
+      candidate = `https:${candidate}`;
+    } else if (!/^https?:\/\//i.test(candidate)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(candidate)) {
+        return '';
+      }
+      if (/^[^\s/]+\.[^\s]+/.test(candidate)) {
+        candidate = `https://${candidate}`;
+      } else {
+        return '';
+      }
+    }
 
     try {
       const parsed = new URL(candidate);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname) {
         return parsed.href;
       }
     } catch {
@@ -318,7 +378,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     CMS Fetch & Local Cache
+     Data Fetch & Local Cache
      ------------------------------------------------------------------------ */
 
   function readCache() {
@@ -342,7 +402,12 @@
   }
 
   function applyPayload(payload) {
-    const incomingProfile = payload && typeof payload.profile === 'object' && payload.profile ? payload.profile : {};
+    const incomingProfile =
+      payload && typeof payload.profile === 'object' && payload.profile
+        ? payload.profile
+        : payload && typeof payload.Profile_About === 'object' && payload.Profile_About
+        ? payload.Profile_About
+        : {};
     const mergedProfile = { ...FALLBACK_PROFILE };
     for (const key of Object.keys(incomingProfile)) {
       const val = cleanString(incomingProfile[key]);
@@ -350,6 +415,7 @@
     }
 
     state.profile = mergedProfile;
+    state.brandName = getBrandName(mergedProfile);
     state.portfolio = sortByOrder((payload && Array.isArray(payload.portfolio) ? payload.portfolio : []).filter(isShown), 'asc');
     // Always sort Experience newest-first (descending by numeric Order)
     state.experience = sortByOrder((payload && Array.isArray(payload.experience) ? payload.experience : []).filter(isShown), 'desc');
@@ -449,10 +515,9 @@
     renderLoadingSkeletons();
 
     try {
-      // No custom headers so Google Apps Script does not trigger a CORS preflight
-      const response = await fetch(CMS_API_URL, {
+      const response = await fetch(DATA_URL, {
         method: 'GET',
-        redirect: 'follow',
+        cache: 'no-cache',
       });
 
       if (!response.ok) {
@@ -506,14 +571,78 @@
     observeReveals();
   }
 
+  function renderBrandWordmark(el, brandName, accentClass) {
+    if (!el) return;
+    el.textContent = '';
+    if (brandName.toUpperCase() === 'CUTNEXA') {
+      el.appendChild(document.createTextNode('CUT'));
+      el.appendChild(makeEl('span', accentClass, 'NEXA'));
+    } else {
+      el.textContent = brandName;
+    }
+  }
+
+  function updateBrandMetadata(brandName, founderName, location) {
+    const title = `${brandName} by ${founderName} | Video Editor & Motion Graphics Artist`;
+    document.title = title;
+
+    const ogSiteName = document.querySelector('meta[property="og:site_name"]');
+    if (ogSiteName) ogSiteName.setAttribute('content', brandName);
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', title);
+    const twitterTitle = document.querySelector('meta[name="twitter:title"]');
+    if (twitterTitle) twitterTitle.setAttribute('content', title);
+
+    if (els.schemaJsonLd) {
+      try {
+        const schema = JSON.parse(els.schemaJsonLd.textContent);
+        if (schema && Array.isArray(schema['@graph'])) {
+          schema['@graph'].forEach((node) => {
+            if (!node || typeof node !== 'object') return;
+            if (node['@type'] === 'Organization') {
+              node.name = brandName;
+              node.description = `${brandName} is the creative brand of ${founderName}, delivering video editing, motion graphics, and visual storytelling from ${location}.`;
+            } else if (node['@type'] === 'WebSite') {
+              node.name = brandName;
+            } else if (node['@type'] === 'Person') {
+              node.name = founderName;
+              node.description = `Video Editor and Motion Graphics Artist based in ${location}, and founder of the creative brand ${brandName}.`;
+            }
+          });
+          els.schemaJsonLd.textContent = JSON.stringify(schema, null, 2);
+        }
+      } catch {
+        // Leave existing static JSON-LD untouched if parsing fails
+      }
+    }
+  }
+
   function renderProfile() {
     const p = state.profile;
+    const brandName = state.brandName || DEFAULT_BRAND;
+    const founderName = p.Name || FALLBACK_PROFILE.Name;
+    const currentLocation = p.Current_Location || FALLBACK_PROFILE.Current_Location;
+    const hometown = p.Hometown || FALLBACK_PROFILE.Hometown;
+
+    renderBrandWordmark(els.navBrandWordmark, brandName, 'brand-accent');
+    renderBrandWordmark(els.footerBrandWordmark, brandName, 'brand-accent');
+    renderBrandWordmark(els.heroBrandTitle, brandName, 'brand-gradient');
+    if (els.navBrandLink) els.navBrandLink.setAttribute('aria-label', `${brandName} Home`);
+    if (els.footerBrandLink) els.footerBrandLink.setAttribute('aria-label', `${brandName} Home`);
+    if (els.aboutBrandName) els.aboutBrandName.textContent = brandName;
+    if (els.contactBrandName) els.contactBrandName.textContent = brandName;
+    if (els.footerCopyBrand) els.footerCopyBrand.textContent = brandName;
+    if (els.footerCopyFounder) els.footerCopyFounder.textContent = founderName;
+    if (els.footerFounderName) els.footerFounderName.textContent = founderName;
+    if (els.footerLocation) els.footerLocation.textContent = currentLocation;
+
+    updateBrandMetadata(brandName, founderName, currentLocation);
 
     if (els.heroFounderName) {
-      els.heroFounderName.textContent = p.Name || FALLBACK_PROFILE.Name;
+      els.heroFounderName.textContent = founderName;
     }
     if (els.heroLocation) {
-      els.heroLocation.textContent = shortLocationLabel(p.Current_Location);
+      els.heroLocation.textContent = shortLocationLabel(currentLocation);
     }
     if (els.heroHeadline) {
       els.heroHeadline.removeAttribute('data-loading');
@@ -524,13 +653,14 @@
       els.heroBio.textContent = p.Bio_Short || FALLBACK_PROFILE.Bio_Short;
     }
     if (els.aboutPersonLabel) {
-      els.aboutPersonLabel.textContent = `${p.Name || FALLBACK_PROFILE.Name} · Founder`;
+      els.aboutPersonLabel.textContent = `${founderName} · Founder`;
     }
     if (els.aboutText) {
       els.aboutText.removeAttribute('data-loading');
       els.aboutText.textContent = '';
-      const paragraphs = cleanString(p.About_Text || FALLBACK_PROFILE.About_Text)
-        .split(/\n{2,}/)
+      const rawAbout = cleanString(p.About_Text || FALLBACK_PROFILE.About_Text);
+      const paragraphs = rawAbout
+        .split(/\r?\n+/)
         .map((para) => para.trim())
         .filter(Boolean);
       if (paragraphs.length === 0) {
@@ -542,10 +672,10 @@
       }
     }
     if (els.aboutCurrentLocation) {
-      els.aboutCurrentLocation.textContent = p.Current_Location || FALLBACK_PROFILE.Current_Location;
+      els.aboutCurrentLocation.textContent = currentLocation;
     }
     if (els.aboutHometown) {
-      els.aboutHometown.textContent = p.Hometown || FALLBACK_PROFILE.Hometown;
+      els.aboutHometown.textContent = hometown;
     }
 
     // Aggregate unique tools & skills from portfolio and experience
@@ -632,7 +762,7 @@
 
   function createFallbackThumb() {
     const fallback = makeEl('div', 'portfolio-thumb-fallback');
-    fallback.appendChild(makeEl('span', 'fallback-monogram', 'CUTNEXA'));
+    fallback.appendChild(makeEl('span', 'fallback-monogram', state.brandName || DEFAULT_BRAND));
     return fallback;
   }
 
@@ -877,10 +1007,10 @@
       els.socialLinks.textContent = '';
       // Explicitly exclude Portfolio_URL because this site itself is the portfolio
       const socials = [
-        { key: 'Instagram_URL', label: 'Instagram', url: extractUrl(p.Instagram_URL) },
-        { key: 'YouTube_URL', label: 'YouTube', url: extractUrl(p.YouTube_URL) },
-        { key: 'Facebook_URL', label: 'Facebook', url: extractUrl(p.Facebook_URL) },
-        { key: 'LinkedIn_URL', label: 'LinkedIn', url: extractUrl(p.LinkedIn_URL) },
+        { key: 'Instagram_URL', label: 'Instagram', url: extractUrl(getField(p, ['Instagram_URL', 'Instagram'])) },
+        { key: 'YouTube_URL', label: 'YouTube', url: extractUrl(getField(p, ['YouTube_URL', 'Youtube_URL', 'YouTube', 'Youtube'])) },
+        { key: 'Facebook_URL', label: 'Facebook', url: extractUrl(getField(p, ['Facebook_URL', 'Facebook'])) },
+        { key: 'LinkedIn_URL', label: 'LinkedIn', url: extractUrl(getField(p, ['LinkedIn_URL', 'Linkedin_URL', 'LinkedIn', 'Linkedin'])) },
       ].filter((item) => item.key !== 'Portfolio_URL' && Boolean(item.url));
 
       socials.forEach((social) => {
