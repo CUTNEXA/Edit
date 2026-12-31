@@ -178,14 +178,44 @@ jobs:
           print(f"Updated sameAs ({len(same_as)} links) on {updated_nodes} JSON-LD entities.")
           PY
 
-      - name: Commit and push updated data.json and index.html
+      - name: Update sitemap.xml lastmod
+        run: |
+          if ! git diff --quiet data.json || [ -n "$(git status --porcelain data.json)" ]; then
+            TODAY_IST="$(TZ=Asia/Kolkata date +%Y-%m-%d)"
+            export TODAY_IST
+            python3 - <<'PY'
+          import os
+          import re
+
+          today = os.environ["TODAY_IST"]
+          with open("sitemap.xml", "r", encoding="utf-8") as f:
+              sitemap = f.read()
+
+          new_sitemap, count = re.subn(
+              r"<lastmod>[^<]*</lastmod>",
+              f"<lastmod>{today}</lastmod>",
+              sitemap,
+          )
+          if count == 0:
+              raise SystemExit("Error: No <lastmod> tag found in sitemap.xml")
+
+          with open("sitemap.xml", "w", encoding="utf-8") as f:
+              f.write(new_sitemap)
+
+          print(f"Updated sitemap.xml <lastmod> to {today}.")
+          PY
+          else
+            echo "data.json unchanged; skipping sitemap.xml lastmod update."
+          fi
+
+      - name: Commit and push updated data.json, index.html, and sitemap.xml
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json index.html
+          git add data.json index.html sitemap.xml
           if git diff --staged --quiet; then
-            echo "No changes detected in data.json or index.html."
+            echo "No changes detected in data.json, index.html, or sitemap.xml."
           else
-            git commit -m "chore: sync data.json and JSON-LD schema"
+            git commit -m "chore: sync data.json, JSON-LD schema, and sitemap"
             git push
           fi
