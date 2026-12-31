@@ -40,9 +40,10 @@ jobs:
           fi
           mv data.json.tmp data.json
 
-      - name: Update JSON-LD sameAs in index.html
+      - name: Sync SEO metadata and JSON-LD in index.html
         run: |
           python3 - <<'PY'
+          import html as html_lib
           import json
           import re
           from urllib.parse import urlparse
@@ -73,10 +74,25 @@ jobs:
               "cv_url",
           }
 
-          def normalize_url(raw):
-              if raw is None:
+          def clean_str(value):
+              if value is None:
                   return ""
-              text = str(raw).strip()
+              return str(value).strip()
+
+          def get_field(profile_dict, lower_lookup, candidates, default=""):
+              for key in candidates:
+                  if key in profile_dict:
+                      val = clean_str(profile_dict[key])
+                      if val:
+                          return val
+              for key in candidates:
+                  val = clean_str(lower_lookup.get(key.lower()))
+                  if val:
+                      return val
+              return default
+
+          def normalize_url(raw):
+              text = clean_str(raw)
               if not text:
                   return ""
 
@@ -103,6 +119,17 @@ jobs:
                   return parsed.geturl()
               return ""
 
+          def update_meta_content(doc, attr_name, attr_value, new_content):
+              escaped = html_lib.escape(new_content, quote=True)
+              pat = re.compile(
+                  rf'(<meta\b[^>]*\b{re.escape(attr_name)}="{re.escape(attr_value)}"[^>]*\bcontent=")([^"]*)(")',
+                  re.I,
+              )
+              updated, count = pat.subn(lambda m: m.group(1) + escaped + m.group(3), doc, count=1)
+              if count == 0:
+                  raise SystemExit(f'Error: Could not find <meta {attr_name}="{attr_value}"> in index.html')
+              return updated
+
           with open("data.json", "r", encoding="utf-8") as f:
               data = json.load(f)
 
@@ -111,6 +138,17 @@ jobs:
               profile = {}
 
           lower_map = {str(k).lower(): v for k, v in profile.items()}
+
+          brand = get_field(profile, lower_map, ("Website Name", "Website_Name", "WebsiteName"), "CUTNEXA")
+          name = get_field(profile, lower_map, ("Name",), "Rakibul Malithya")
+          current_location = get_field(profile, lower_map, ("Current_Location", "Current Location"), "Kolkata")
+          hometown = get_field(profile, lower_map, ("Hometown",), "Karimpur, Nadia")
+          headline = get_field(profile, lower_map, ("Headline",), "")
+          bio_short = get_field(profile, lower_map, ("Bio_Short", "Bio Short"), "")
+
+          page_title = f"{brand} by {name}"
+          description = f"{brand} by {name} — Personal portfolio based in {current_location} (originally from {hometown})."
+
           same_as = []
           seen_urls = set()
 
@@ -138,6 +176,27 @@ jobs:
           with open("index.html", "r", encoding="utf-8") as f:
               html = f.read()
 
+          # Update <title>
+          escaped_title = html_lib.escape(page_title, quote=False)
+          html, title_count = re.subn(
+              r"(<title>)(.*?)(</title>)",
+              lambda m: m.group(1) + escaped_title + m.group(3),
+              html,
+              count=1,
+              flags=re.S | re.I,
+          )
+          if title_count == 0:
+              raise SystemExit("Error: Could not find <title> in index.html")
+
+          # Update meta description, Open Graph, and Twitter Card tags
+          html = update_meta_content(html, "name", "description", description)
+          html = update_meta_content(html, "property", "og:site_name", brand)
+          html = update_meta_content(html, "property", "og:title", page_title)
+          html = update_meta_content(html, "property", "og:description", description)
+          html = update_meta_content(html, "name", "twitter:title", page_title)
+          html = update_meta_content(html, "name", "twitter:description", description)
+
+          # Update JSON-LD @graph
           pattern = re.compile(
               r'(<script\s+type="application/ld\+json"\s+id="schema-jsonld">\s*)(.*?)(\s*</script>)',
               re.S,
@@ -153,18 +212,66 @@ jobs:
 
           updated_nodes = 0
           for node in graph:
-              if isinstance(node, dict) and node.get("@type") in ("Person", "Organization"):
+              if not isinstance(node, dict):
+                  continue
+              node_type = node.get("@type")
+              if node_type == "Person":
+                  node["name"] = name
+                  node["description"] = description
+                  if headline:
+                      node["jobTitle"] = headline
+                  home_loc = node.get("homeLocation")
+                  if not isinstance(home_loc, dict):
+                      home_loc = {"@type": "Place"}
+                  home_loc["name"] = current_location
+                  home_addr = home_loc.get("address")
+                  if not isinstance(home_addr, dict):
+                      home_addr = {"@type": "PostalAddress"}
+                  home_addr["addressLocality"] = current_location
+                  home_addr.setdefault("addressCountry", "IN")
+                  home_loc["address"] = home_addr
+                  node["homeLocation"] = home_loc
+
+                  birth_place = node.get("birthPlace")
+                  if not isinstance(birth_place, dict):
+                      birth_place = {"@type": "Place"}
+                  birth_place["name"] = hometown
+                  node["birthPlace"] = birth_place
+
                   if same_as:
                       node["sameAs"] = same_as
                   else:
                       node.pop("sameAs", None)
                   updated_nodes += 1
+              elif node_type == "Organization":
+                  node["name"] = brand
+                  node["description"] = description
+                  org_loc = node.get("location")
+                  if not isinstance(org_loc, dict):
+                      org_loc = {"@type": "Place"}
+                  org_loc["name"] = current_location
+                  org_addr = org_loc.get("address")
+                  if not isinstance(org_addr, dict):
+                      org_addr = {"@type": "PostalAddress"}
+                  org_addr["addressLocality"] = current_location
+                  org_addr.setdefault("addressCountry", "IN")
+                  org_loc["address"] = org_addr
+                  node["location"] = org_loc
+
+                  if same_as:
+                      node["sameAs"] = same_as
+                  else:
+                      node.pop("sameAs", None)
+                  updated_nodes += 1
+              elif node_type == "WebSite":
+                  node["name"] = brand
+                  node["description"] = bio_short or description
 
           if updated_nodes == 0:
               raise SystemExit('Error: No Person or Organization entities found in JSON-LD @graph')
 
           formatted = json.dumps(schema, indent=2, ensure_ascii=False)
-          # Re-parse to guarantee valid JSON before writing
+          # Re-parse to guarantee valid JSON before writing index.html
           json.loads(formatted)
           indented = "\n".join(
               ("  " + line if idx > 0 and line else line)
@@ -175,7 +282,7 @@ jobs:
           with open("index.html", "w", encoding="utf-8") as f:
               f.write(new_html)
 
-          print(f"Updated sameAs ({len(same_as)} links) on {updated_nodes} JSON-LD entities.")
+          print(f"Synced SEO metadata ({page_title}) and sameAs ({len(same_as)} links) on {updated_nodes} JSON-LD entities.")
           PY
 
       - name: Update sitemap.xml lastmod
