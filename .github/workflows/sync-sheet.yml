@@ -40,14 +40,152 @@ jobs:
           fi
           mv data.json.tmp data.json
 
-      - name: Commit and push updated data.json
+      - name: Update JSON-LD sameAs in index.html
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from urllib.parse import urlparse
+
+          PRIORITY_KEY_GROUPS = [
+              ("YouTube_URL", "Youtube_URL", "YouTube", "Youtube"),
+              ("Facebook_URL", "Facebook"),
+              ("LinkedIn_URL", "Linkedin_URL", "LinkedIn", "Linkedin"),
+              ("Instagram_URL", "Instagram"),
+              ("X_URL", "Twitter_URL", "X", "Twitter"),
+              ("Behance_URL", "Behance"),
+              ("Vimeo_URL", "Vimeo"),
+              ("Dribbble_URL", "Dribbble"),
+              ("GitHub_URL", "Github_URL", "GitHub", "Github"),
+              ("TikTok_URL", "Tiktok_URL", "TikTok", "Tiktok"),
+              ("Threads_URL", "Threads"),
+          ]
+
+          NON_SOCIAL_KEYS = {
+              "portfolio_url",
+              "website_url",
+              "site_url",
+              "avatar_url",
+              "photo_url",
+              "image_url",
+              "logo_url",
+              "resume_url",
+              "cv_url",
+          }
+
+          def normalize_url(raw):
+              if raw is None:
+                  return ""
+              text = str(raw).strip()
+              if not text:
+                  return ""
+
+              md_match = re.search(r"\[[^\]]*\]\(([^)\s]+)\)", text)
+              candidate = (md_match.group(1) if md_match else text).strip()
+              if not candidate:
+                  return ""
+
+              if re.match(r"^(?:javascript|data|vbscript|mailto|tel):", candidate, re.I):
+                  return ""
+
+              if candidate.startswith("//"):
+                  candidate = "https:" + candidate
+              elif not re.match(r"^https?://", candidate, re.I):
+                  if re.match(r"^[a-z][a-z0-9+.-]*:", candidate, re.I):
+                      return ""
+                  if re.match(r"^[^\s/]+\.[^\s]+", candidate):
+                      candidate = "https://" + candidate
+                  else:
+                      return ""
+
+              parsed = urlparse(candidate)
+              if parsed.scheme in ("http", "https") and parsed.netloc:
+                  return parsed.geturl()
+              return ""
+
+          with open("data.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          profile = data.get("profile") or data.get("Profile_About") or {}
+          if not isinstance(profile, dict):
+              profile = {}
+
+          lower_map = {str(k).lower(): v for k, v in profile.items()}
+          same_as = []
+          seen_urls = set()
+
+          def add_url(raw_val):
+              url = normalize_url(raw_val)
+              if url and url not in seen_urls:
+                  seen_urls.add(url)
+                  same_as.append(url)
+
+          for group in PRIORITY_KEY_GROUPS:
+              for key in group:
+                  if key.lower() in lower_map:
+                      url = normalize_url(lower_map[key.lower()])
+                      if url:
+                          if url not in seen_urls:
+                              seen_urls.add(url)
+                              same_as.append(url)
+                          break
+
+          for key, value in profile.items():
+              k_low = str(key).lower()
+              if k_low.endswith("_url") and k_low not in NON_SOCIAL_KEYS:
+                  add_url(value)
+
+          with open("index.html", "r", encoding="utf-8") as f:
+              html = f.read()
+
+          pattern = re.compile(
+              r'(<script\s+type="application/ld\+json"\s+id="schema-jsonld">\s*)(.*?)(\s*</script>)',
+              re.S,
+          )
+          match = pattern.search(html)
+          if not match:
+              raise SystemExit('Error: Could not locate <script type="application/ld+json" id="schema-jsonld"> in index.html')
+
+          schema = json.loads(match.group(2))
+          graph = schema.get("@graph")
+          if not isinstance(graph, list):
+              raise SystemExit('Error: JSON-LD schema does not contain an "@graph" array')
+
+          updated_nodes = 0
+          for node in graph:
+              if isinstance(node, dict) and node.get("@type") in ("Person", "Organization"):
+                  if same_as:
+                      node["sameAs"] = same_as
+                  else:
+                      node.pop("sameAs", None)
+                  updated_nodes += 1
+
+          if updated_nodes == 0:
+              raise SystemExit('Error: No Person or Organization entities found in JSON-LD @graph')
+
+          formatted = json.dumps(schema, indent=2, ensure_ascii=False)
+          # Re-parse to guarantee valid JSON before writing
+          json.loads(formatted)
+          indented = "\n".join(
+              ("  " + line if idx > 0 and line else line)
+              for idx, line in enumerate(formatted.splitlines())
+          )
+
+          new_html = html[:match.start(2)] + indented + html[match.end(2):]
+          with open("index.html", "w", encoding="utf-8") as f:
+              f.write(new_html)
+
+          print(f"Updated sameAs ({len(same_as)} links) on {updated_nodes} JSON-LD entities.")
+          PY
+
+      - name: Commit and push updated data.json and index.html
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json
+          git add data.json index.html
           if git diff --staged --quiet; then
-            echo "No changes detected in data.json."
+            echo "No changes detected in data.json or index.html."
           else
-            git commit -m "chore: sync data.json"
+            git commit -m "chore: sync data.json and JSON-LD schema"
             git push
           fi
