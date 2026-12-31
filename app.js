@@ -16,9 +16,9 @@
     Name: 'Rakibul Malithya',
     Headline: 'Video Editor & Motion Graphics Artist crafting sharp, story-driven visuals.',
     Bio_Short:
-      'Transforming raw footage into high-retention edits, kinetic typography, and polished motion graphics for creators, agencies, and modern brands.',
+      'Personal portfolio showcasing high-retention video edits, kinetic typography, and polished motion graphics.',
     About_Text:
-      'I am Rakibul Malithya, the founder of CUTNEXA — a video editing and motion graphics practice based in Kolkata (originally from Karimpur, Nadia).\n\nEvery frame is cut with rhythm, clarity, and narrative intent. From fast-paced social reels and commercial campaigns to sleek title sequences and brand visuals, my goal is to turn ideas into memorable motion that holds attention from the very first second.',
+      'I am Rakibul Malithya — welcome to CUTNEXA, my personal video editing and motion graphics portfolio based in Kolkata (originally from Karimpur, Nadia).\n\nEvery frame is cut with rhythm, clarity, and narrative intent. From fast-paced social reels and brand visuals to sleek title sequences and edits, my goal is to turn ideas into memorable motion that holds attention from the very first second.',
     Current_Location: 'Kolkata',
     Hometown: 'Karimpur, Nadia',
     Portfolio_URL: 'https://cutnexa.github.io/',
@@ -604,31 +604,77 @@
     }
   }
 
-  function updateBrandMetadata(brandName, founderName, location) {
-    const title = `${brandName} by ${founderName} | Video Editor & Motion Graphics Artist`;
+  function updateBrandMetadata(brandName, founderName, currentLocation, hometown, headline, bioShort) {
+    const title = `${brandName} by ${founderName}`;
+    const description = `${brandName} by ${founderName} — Personal portfolio based in ${currentLocation} (originally from ${hometown}).`;
     document.title = title;
 
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', description);
     const ogSiteName = document.querySelector('meta[property="og:site_name"]');
     if (ogSiteName) ogSiteName.setAttribute('content', brandName);
     const ogTitle = document.querySelector('meta[property="og:title"]');
     if (ogTitle) ogTitle.setAttribute('content', title);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', description);
     const twitterTitle = document.querySelector('meta[name="twitter:title"]');
     if (twitterTitle) twitterTitle.setAttribute('content', title);
+    const twitterDesc = document.querySelector('meta[name="twitter:description"]');
+    if (twitterDesc) twitterDesc.setAttribute('content', description);
 
     if (els.schemaJsonLd) {
       try {
         const schema = JSON.parse(els.schemaJsonLd.textContent);
         if (schema && Array.isArray(schema['@graph'])) {
+          const cleanHeadline = cleanString(headline);
+          const cleanBio = cleanString(bioShort);
           schema['@graph'].forEach((node) => {
             if (!node || typeof node !== 'object') return;
             if (node['@type'] === 'Organization') {
               node.name = brandName;
-              node.description = `${brandName} is the creative brand of ${founderName}, delivering video editing, motion graphics, and visual storytelling from ${location}.`;
+              node.description = description;
+              if (!node.location || typeof node.location !== 'object') {
+                node.location = { '@type': 'Place', name: currentLocation };
+              } else {
+                node.location.name = currentLocation;
+              }
             } else if (node['@type'] === 'WebSite') {
               node.name = brandName;
+              node.description = cleanBio || description;
             } else if (node['@type'] === 'Person') {
               node.name = founderName;
-              node.description = `Video Editor and Motion Graphics Artist based in ${location}, and founder of the creative brand ${brandName}.`;
+              node.description = description;
+              if (cleanHeadline) {
+                node.jobTitle = cleanHeadline;
+              }
+              if (!node.homeLocation || typeof node.homeLocation !== 'object') {
+                node.homeLocation = {
+                  '@type': 'Place',
+                  name: currentLocation,
+                  address: {
+                    '@type': 'PostalAddress',
+                    addressLocality: currentLocation,
+                    addressCountry: 'IN',
+                  },
+                };
+              } else {
+                node.homeLocation.name = currentLocation;
+                if (!node.homeLocation.address || typeof node.homeLocation.address !== 'object') {
+                  node.homeLocation.address = {
+                    '@type': 'PostalAddress',
+                    addressLocality: currentLocation,
+                    addressCountry: 'IN',
+                  };
+                } else {
+                  node.homeLocation.address.addressLocality = currentLocation;
+                  node.homeLocation.address.addressCountry = node.homeLocation.address.addressCountry || 'IN';
+                }
+              }
+              if (!node.birthPlace || typeof node.birthPlace !== 'object') {
+                node.birthPlace = { '@type': 'Place', name: hometown };
+              } else {
+                node.birthPlace.name = hometown;
+              }
             }
           });
           els.schemaJsonLd.textContent = JSON.stringify(schema, null, 2);
@@ -658,7 +704,7 @@
     if (els.footerFounderName) els.footerFounderName.textContent = founderName;
     if (els.footerLocation) els.footerLocation.textContent = currentLocation;
 
-    updateBrandMetadata(brandName, founderName, currentLocation);
+    updateBrandMetadata(brandName, founderName, currentLocation, hometown, p.Headline, p.Bio_Short);
 
     if (els.heroFounderName) {
       els.heroFounderName.textContent = founderName;
@@ -675,7 +721,7 @@
       els.heroBio.textContent = p.Bio_Short || FALLBACK_PROFILE.Bio_Short;
     }
     if (els.aboutPersonLabel) {
-      els.aboutPersonLabel.textContent = `${founderName} · Founder`;
+      els.aboutPersonLabel.textContent = `${founderName} · Personal Portfolio`;
     }
     if (els.aboutText) {
       els.aboutText.removeAttribute('data-loading');
