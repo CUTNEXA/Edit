@@ -21,7 +21,7 @@
       'I am Rakibul Malithya, the founder of CUTNEXA — a video editing and motion graphics practice based in Kolkata (originally from Karimpur, Nadia).\n\nEvery frame is cut with rhythm, clarity, and narrative intent. From fast-paced social reels and commercial campaigns to sleek title sequences and brand visuals, my goal is to turn ideas into memorable motion that holds attention from the very first second.',
     Current_Location: 'Kolkata',
     Hometown: 'Karimpur, Nadia',
-    Portfolio_URL: 'https://vdoadtr.github.io/video-lab/',
+    Portfolio_URL: 'https://cutnexa.github.io/',
     Email: '',
     LinkedIn_URL: '',
     Instagram_URL: '',
@@ -85,6 +85,7 @@
     els.copyEmailBtn = document.getElementById('copy-email-btn');
     els.contactPhoneLink = document.getElementById('contact-phone-link');
     els.contactPhoneLabel = document.getElementById('contact-phone-label');
+    els.contactWhatsappLink = document.getElementById('contact-whatsapp-link');
     els.contactFallbackNote = document.getElementById('contact-fallback-note');
     els.socialLinks = document.getElementById('social-links');
 
@@ -99,6 +100,7 @@
     els.schemaJsonLd = document.getElementById('schema-jsonld');
 
     els.videoModal = document.getElementById('video-modal');
+    els.modalPlayerFrame = document.querySelector('.modal-player-frame');
     els.modalCategory = document.getElementById('modal-category');
     els.modalTitle = document.getElementById('modal-title');
     els.modalCloseBtn = document.getElementById('modal-close-btn');
@@ -236,7 +238,7 @@
   function normalizeVideoEmbed(raw) {
     const url = extractUrl(raw);
     if (!url) {
-      return { embedUrl: '', externalUrl: '', provider: 'unknown', driveId: '' };
+      return { embedUrl: '', externalUrl: '', provider: 'unknown', driveId: '', isVertical: false };
     }
 
     const driveId = extractDriveId(url);
@@ -246,20 +248,23 @@
         externalUrl: `https://drive.google.com/file/d/${driveId}/view`,
         provider: 'drive',
         driveId,
+        isVertical: false,
       };
     }
 
-    // YouTube support
+    // YouTube & YouTube Shorts support
     const ytMatch = url.match(
       /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i
     );
     if (ytMatch && ytMatch[1]) {
       const id = ytMatch[1];
+      const isVertical = /youtube\.com\/shorts\//i.test(url);
       return {
         embedUrl: `https://www.youtube-nocookie.com/embed/${id}?rel=0&autoplay=1`,
-        externalUrl: `https://www.youtube.com/watch?v=${id}`,
+        externalUrl: isVertical ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`,
         provider: 'youtube',
         driveId: '',
+        isVertical,
       };
     }
 
@@ -272,10 +277,27 @@
         externalUrl: `https://vimeo.com/${id}`,
         provider: 'vimeo',
         driveId: '',
+        isVertical: false,
       };
     }
 
-    return { embedUrl: url, externalUrl: url, provider: 'external', driveId: '' };
+    return { embedUrl: url, externalUrl: url, provider: 'external', driveId: '', isVertical: false };
+  }
+
+  function buildWhatsAppUrl(phone) {
+    let digits = cleanString(phone).replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('00')) {
+      digits = digits.slice(2);
+    }
+    if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    if (digits.length === 10) {
+      digits = `91${digits}`;
+    }
+    if (digits.length < 10 || digits.length > 15) return '';
+    return `https://wa.me/${digits}`;
   }
 
   function getThumbnailCandidates(thumbRaw, embedRaw) {
@@ -796,11 +818,14 @@
       const category = cleanString(item.Category);
       const tools = splitTokens(item.Tools_Used);
       const videoInfo = normalizeVideoEmbed(item.Drive_Embed_Link);
+      const hasVideo = Boolean(videoInfo.embedUrl);
       const thumbCandidates = getThumbnailCandidates(item.Thumbnail_URL, item.Drive_Embed_Link);
 
-      const card = makeEl('button', 'glass-card portfolio-card');
-      card.type = 'button';
-      card.setAttribute('aria-label', `Play preview: ${title}`);
+      const card = makeEl(hasVideo ? 'button' : 'article', hasVideo ? 'glass-card portfolio-card' : 'glass-card portfolio-card is-static');
+      if (hasVideo) {
+        card.type = 'button';
+        card.setAttribute('aria-label', `Play preview: ${title}`);
+      }
 
       const thumbWrap = makeEl('div', 'portfolio-thumb-wrap');
       if (thumbCandidates.length > 0) {
@@ -833,11 +858,13 @@
         thumbWrap.appendChild(badgeWrap);
       }
 
-      const overlay = makeEl('div', 'portfolio-thumb-overlay');
-      const playCircle = makeEl('span', 'play-btn-visual');
-      playCircle.appendChild(createSvg(['M8 5.5L19 12L8 18.5V5.5Z'], { width: 22, height: 22, fill: 'currentColor', stroke: 'none' }));
-      overlay.appendChild(playCircle);
-      thumbWrap.appendChild(overlay);
+      if (hasVideo) {
+        const overlay = makeEl('div', 'portfolio-thumb-overlay');
+        const playCircle = makeEl('span', 'play-btn-visual');
+        playCircle.appendChild(createSvg(['M8 5.5L19 12L8 18.5V5.5Z'], { width: 22, height: 22, fill: 'currentColor', stroke: 'none' }));
+        overlay.appendChild(playCircle);
+        thumbWrap.appendChild(overlay);
+      }
 
       const metaDiv = makeEl('div', 'portfolio-meta');
       metaDiv.appendChild(makeEl('h3', 'portfolio-title', title));
@@ -849,16 +876,20 @@
       });
       footer.appendChild(chips);
 
-      const watchHint = makeEl('span', 'portfolio-watch-hint');
-      watchHint.appendChild(document.createTextNode(videoInfo.embedUrl ? 'Watch' : 'Details'));
-      watchHint.appendChild(createSvg(['M7 17L17 7', 'M7 7h10v10'], { width: 13, height: 13 }));
-      footer.appendChild(watchHint);
+      if (hasVideo) {
+        const watchHint = makeEl('span', 'portfolio-watch-hint');
+        watchHint.appendChild(document.createTextNode('Watch'));
+        watchHint.appendChild(createSvg(['M7 17L17 7', 'M7 7h10v10'], { width: 13, height: 13 }));
+        footer.appendChild(watchHint);
+      }
 
       metaDiv.appendChild(footer);
       card.appendChild(thumbWrap);
       card.appendChild(metaDiv);
 
-      card.addEventListener('click', () => openVideoModal(item, videoInfo));
+      if (hasVideo) {
+        card.addEventListener('click', () => openVideoModal(item, videoInfo));
+      }
       els.portfolioGrid.appendChild(card);
     });
   }
@@ -1003,6 +1034,17 @@
       els.contactPhoneLink.hidden = true;
     }
 
+    if (els.contactWhatsappLink) {
+      const waUrl = buildWhatsAppUrl(phone);
+      if (waUrl) {
+        hasDirectContact = true;
+        els.contactWhatsappLink.href = waUrl;
+        els.contactWhatsappLink.hidden = false;
+      } else {
+        els.contactWhatsappLink.hidden = true;
+      }
+    }
+
     if (els.socialLinks) {
       els.socialLinks.textContent = '';
       // Explicitly exclude Portfolio_URL because this site itself is the portfolio
@@ -1042,7 +1084,7 @@
      ------------------------------------------------------------------------ */
 
   function openVideoModal(item, videoInfo) {
-    if (!els.videoModal) return;
+    if (!els.videoModal || !videoInfo || !videoInfo.embedUrl) return;
 
     state.lastFocusedEl = document.activeElement;
 
@@ -1077,8 +1119,12 @@
       els.modalExternalLink.hidden = true;
     }
 
+    if (els.modalPlayerFrame) {
+      els.modalPlayerFrame.classList.toggle('is-vertical', Boolean(videoInfo.isVertical));
+    }
+
     els.modalLoader.hidden = false;
-    els.modalIframe.src = videoInfo.embedUrl || 'about:blank';
+    els.modalIframe.src = videoInfo.embedUrl;
 
     els.videoModal.hidden = false;
     document.body.classList.add('modal-open');
@@ -1089,6 +1135,9 @@
     if (!els.videoModal || els.videoModal.hidden) return;
     els.videoModal.hidden = true;
     document.body.classList.remove('modal-open');
+    if (els.modalPlayerFrame) {
+      els.modalPlayerFrame.classList.remove('is-vertical');
+    }
     // Unload iframe immediately so audio/video playback stops
     els.modalIframe.src = '';
     els.modalLoader.hidden = false;
