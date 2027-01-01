@@ -283,6 +283,145 @@ jobs:
               f.write(new_html)
 
           print(f"Synced SEO metadata ({page_title}) and sameAs ({len(same_as)} links) on {updated_nodes} JSON-LD entities.")
+
+          # Optionally sync Blog + BlogPosting schema into blog.html if present
+          import datetime
+          import os
+
+          if os.path.isfile("blog.html"):
+              raw_blog = data.get("blog") or data.get("Blog") or data.get("posts") or data.get("Posts") or []
+              if not isinstance(raw_blog, list):
+                  raw_blog = []
+
+              def slugify_post(text, idx):
+                  s = re.sub(r"[^\w\s-]", "", clean_str(text).lower())
+                  s = re.sub(r"\s+", "-", s)
+                  s = re.sub(r"-+", "-", s).strip("-")[:64]
+                  return s or f"post-{idx + 1}"
+
+              def parse_iso_date(raw_date):
+                  s = clean_str(raw_date)
+                  if not s:
+                      return ""
+                  for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y"):
+                      try:
+                          return datetime.datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+                      except ValueError:
+                          pass
+                  try:
+                      return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).strftime("%Y-%m-%d")
+                  except ValueError:
+                      return ""
+
+              def resolve_abs_image(raw_img):
+                  s = clean_str(raw_img)
+                  if not s:
+                      return ""
+                  md = re.search(r"\[[^\]]*\]\(([^)\s]+)\)", s)
+                  val = (md.group(1) if md else s).strip()
+                  if not val or re.match(r"^(?:javascript|data|vbscript):", val, re.I):
+                      return ""
+                  if not re.match(r"^https?://", val, re.I) and not val.startswith("//") and not re.match(r"^[a-z][a-z0-9+.-]*:", val, re.I):
+                      if ".." in val:
+                          return ""
+                      return "https://cutnexa.github.io/" + val.lstrip("./")
+                  return normalize_url(val)
+
+              def strip_tags(raw_html):
+                  txt = re.sub(r"<[^>]+>", " ", clean_str(raw_html))
+                  return re.sub(r"\s+", " ", html_lib.unescape(txt)).strip()
+
+              seen_slugs = set()
+              blog_posts_schema = []
+              for idx, post in enumerate(raw_blog):
+                  if not isinstance(post, dict):
+                      continue
+                  p_low = {str(k).lower(): v for k, v in post.items()}
+                  show_val = get_field(post, p_low, ("Show", "Published", "Visible"), "").lower()
+                  if show_val and show_val not in ("yes", "true", "1"):
+                      continue
+                  headline_val = get_field(post, p_low, ("Headline", "Title"), "Untitled Post")
+                  category_val = get_field(post, p_low, ("Category",), "Journal")
+                  date_iso = parse_iso_date(get_field(post, p_low, ("Date",), ""))
+                  body_text = strip_tags(get_field(post, p_low, ("Blog", "Content", "Body"), ""))
+                  excerpt_val = body_text[:160].rsplit(" ", 1)[0] + "…" if len(body_text) > 160 else body_text
+                  img_abs = resolve_abs_image(get_field(post, p_low, ("Image", "Image_URL", "Thumbnail", "Thumbnail_URL"), ""))
+
+                  base_slug = slugify_post(headline_val, idx)
+                  slug = base_slug
+                  n = 2
+                  while slug in seen_slugs:
+                      slug = f"{base_slug}-{n}"
+                      n += 1
+                  seen_slugs.add(slug)
+
+                  entry = {
+                      "@type": "BlogPosting",
+                      "headline": headline_val,
+                      "url": f"https://cutnexa.github.io/blog.html#post-{slug}",
+                      "mainEntityOfPage": f"https://cutnexa.github.io/blog.html#post-{slug}",
+                      "articleSection": category_val,
+                      "author": {"@type": "Person", "@id": "https://cutnexa.github.io/#person", "name": name},
+                      "publisher": {"@type": "Organization", "@id": "https://cutnexa.github.io/#organization", "name": brand},
+                  }
+                  if date_iso:
+                      entry["datePublished"] = date_iso
+                  if excerpt_val:
+                      entry["description"] = excerpt_val
+                  if img_abs:
+                      entry["image"] = img_abs
+                  blog_posts_schema.append((date_iso or "0000-00-00", idx, entry))
+
+              blog_posts_schema.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+              blog_title = f"Blog — {brand} by {name}"
+              blog_desc = f"Video editing tutorials, motion graphics workflows, and personal journal entries on {page_title}."
+              blog_schema_obj = {
+                  "@context": "https://schema.org",
+                  "@type": "Blog",
+                  "@id": "https://cutnexa.github.io/blog.html#blog",
+                  "name": blog_title,
+                  "description": blog_desc,
+                  "url": "https://cutnexa.github.io/blog.html",
+                  "inLanguage": "en-IN",
+                  "author": {"@id": "https://cutnexa.github.io/#person"},
+                  "publisher": {"@id": "https://cutnexa.github.io/#organization"},
+                  "blogPost": [item[2] for item in blog_posts_schema],
+              }
+
+              with open("blog.html", "r", encoding="utf-8") as bf:
+                  blog_html = bf.read()
+
+              escaped_blog_title = html_lib.escape(blog_title, quote=False)
+              blog_html, _ = re.subn(
+                  r"(<title>)(.*?)(</title>)",
+                  lambda m: m.group(1) + escaped_blog_title + m.group(3),
+                  blog_html,
+                  count=1,
+                  flags=re.S | re.I,
+              )
+              blog_html = update_meta_content(blog_html, "name", "description", blog_desc)
+              blog_html = update_meta_content(blog_html, "property", "og:site_name", brand)
+              blog_html = update_meta_content(blog_html, "property", "og:title", blog_title)
+              blog_html = update_meta_content(blog_html, "property", "og:description", blog_desc)
+              blog_html = update_meta_content(blog_html, "name", "twitter:title", blog_title)
+              blog_html = update_meta_content(blog_html, "name", "twitter:description", blog_desc)
+
+              blog_pat = re.compile(
+                  r'(<script\s+type="application/ld\+json"\s+id="blog-schema-jsonld">\s*)(.*?)(\s*</script>)',
+                  re.S,
+              )
+              bm = blog_pat.search(blog_html)
+              if bm:
+                  b_formatted = json.dumps(blog_schema_obj, indent=2, ensure_ascii=False)
+                  json.loads(b_formatted)
+                  b_indented = "\n".join(
+                      ("  " + line if idx > 0 and line else line)
+                      for idx, line in enumerate(b_formatted.splitlines())
+                  )
+                  blog_html = blog_html[:bm.start(2)] + b_indented + blog_html[bm.end(2):]
+                  with open("blog.html", "w", encoding="utf-8") as bf:
+                      bf.write(blog_html)
+                  print(f"Synced BlogPosting schema ({len(blog_posts_schema)} posts) in blog.html.")
           PY
 
       - name: Update sitemap.xml lastmod
@@ -315,13 +454,13 @@ jobs:
             echo "data.json unchanged; skipping sitemap.xml lastmod update."
           fi
 
-      - name: Commit and push updated data.json, index.html, and sitemap.xml
+      - name: Commit and push updated data.json, index.html, blog.html, and sitemap.xml
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json index.html sitemap.xml
+          git add data.json index.html blog.html sitemap.xml
           if git diff --staged --quiet; then
-            echo "No changes detected in data.json, index.html, or sitemap.xml."
+            echo "No changes detected in data.json, index.html, blog.html, or sitemap.xml."
           else
             git commit -m "chore: sync data.json, JSON-LD schema, and sitemap"
             git push
