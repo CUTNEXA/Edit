@@ -888,8 +888,11 @@
   function renderPost(post) {
     state.currentPost = post;
     els.postLoading.hidden = true;
+    els.postLoading.style.display = 'none';
     els.postError.hidden = true;
+    els.postError.style.display = 'none';
     els.postArticle.hidden = false;
+    els.postArticle.style.display = '';
 
     // Prominent Featured Image
     if (post.imageCandidates.length > 0) {
@@ -998,11 +1001,15 @@
 
   function renderNotFound(title, message) {
     els.postLoading.hidden = true;
+    els.postLoading.style.display = 'none';
     els.postArticle.hidden = true;
+    els.postArticle.style.display = 'none';
     els.recentSection.hidden = true;
+    els.recentSection.style.display = 'none';
     els.postErrorTitle.textContent = title;
     els.postErrorText.textContent = message;
     els.postError.hidden = false;
+    els.postError.style.display = '';
   }
 
   /* ------------------------------------------------------------------------
@@ -1118,6 +1125,10 @@
 
   function init() {
     cacheElements();
+    if (els.postError) {
+      els.postError.hidden = true;
+      els.postError.style.display = 'none';
+    }
     if (els.footerYear) els.footerYear.textContent = String(new Date().getFullYear());
     state.user = readUserSession();
     updateUserSessionBar();
