@@ -444,6 +444,160 @@
     }
   }
 
+  const ALLOWED_IFRAME_HOSTS = new Set([
+    'youtube.com',
+    'www.youtube.com',
+    'youtube-nocookie.com',
+    'www.youtube-nocookie.com',
+    'drive.google.com',
+  ]);
+
+  function parseEmbeddableVideoUrl(rawUrl) {
+    const normalized = normalizeExternalUrl(rawUrl);
+    if (!normalized) return null;
+
+    let parsed;
+    try {
+      parsed = new URL(normalized);
+    } catch {
+      return null;
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname || '';
+
+    // YouTube standard, share, embed & Shorts links
+    if (
+      host === 'youtu.be' ||
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtube-nocookie.com' ||
+      host === 'www.youtube-nocookie.com'
+    ) {
+      let videoId = '';
+      let isVertical = false;
+      if (host === 'youtu.be') {
+        const m = pathname.match(/^\/([a-zA-Z0-9_-]{6,})/);
+        if (m) videoId = m[1];
+      } else {
+        const shortsMatch = pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/i);
+        const embedMatch = pathname.match(/^\/embed\/([a-zA-Z0-9_-]{6,})/i);
+        if (shortsMatch) {
+          videoId = shortsMatch[1];
+          isVertical = true;
+        } else if (embedMatch) {
+          videoId = embedMatch[1];
+        } else if (pathname === '/watch') {
+          const v = cleanString(parsed.searchParams.get('v'));
+          if (/^[a-zA-Z0-9_-]{6,}$/.test(v)) videoId = v;
+        }
+      }
+
+      if (videoId) {
+        return {
+          embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`,
+          isVertical,
+          provider: 'youtube',
+          title: isVertical ? 'YouTube Shorts video player' : 'YouTube video player',
+        };
+      }
+      return null;
+    }
+
+    // Google Drive video links (/file/d/<ID>/view, /preview, or /file/d/<ID>)
+    if (host === 'drive.google.com') {
+      const m = pathname.match(/^\/file\/d\/([a-zA-Z0-9_-]+)(?:\/(?:view|preview|edit))?\/?$/i);
+      if (m && m[1]) {
+        return {
+          embedUrl: `https://drive.google.com/file/d/${m[1]}/preview`,
+          isVertical: false,
+          provider: 'drive',
+          title: 'Google Drive video player',
+        };
+      }
+      return null;
+    }
+
+    return null;
+  }
+
+  function parseAllowedIframeSrc(iframeNode) {
+    const rawSrc = cleanString(iframeNode.getAttribute('src'));
+    if (!rawSrc) return null;
+
+    const normalized = normalizeExternalUrl(rawSrc);
+    if (!normalized) return null;
+
+    let parsed;
+    try {
+      parsed = new URL(normalized);
+    } catch {
+      return null;
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_IFRAME_HOSTS.has(host)) return null;
+
+    const embedInfo = parseEmbeddableVideoUrl(normalized);
+    if (!embedInfo) return null;
+
+    const w = Number(iframeNode.getAttribute('width'));
+    const h = Number(iframeNode.getAttribute('height'));
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > w) {
+      embedInfo.isVertical = true;
+    }
+
+    return embedInfo;
+  }
+
+  function createVideoEmbedElement(embedInfo) {
+    const figure = makeEl('figure', embedInfo.isVertical ? 'post-video-embed is-vertical' : 'post-video-embed');
+    const frame = makeEl('div', embedInfo.isVertical ? 'post-video-frame is-vertical' : 'post-video-frame');
+    const iframe = document.createElement('iframe');
+    iframe.src = embedInfo.embedUrl;
+    iframe.title = embedInfo.title || 'Embedded video player';
+    iframe.loading = 'lazy';
+    iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+    iframe.setAttribute('allowfullscreen', '');
+    iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    frame.appendChild(iframe);
+    figure.appendChild(frame);
+    return figure;
+  }
+
+  function extractStandaloneVideoFromElement(el) {
+    const nonEmptyChildren = Array.from(el.childNodes).filter((child) => {
+      if (child.nodeType === Node.TEXT_NODE) return cleanString(child.nodeValue) !== '';
+      if (child.nodeType === Node.ELEMENT_NODE) return child.tagName.toUpperCase() !== 'BR';
+      return false;
+    });
+
+    if (nonEmptyChildren.length !== 1) return null;
+    const sole = nonEmptyChildren[0];
+
+    if (sole.nodeType === Node.TEXT_NODE) {
+      const text = cleanString(sole.nodeValue);
+      if (/\s/.test(text)) return null;
+      return parseEmbeddableVideoUrl(text);
+    }
+
+    if (sole.nodeType === Node.ELEMENT_NODE && sole.tagName.toUpperCase() === 'A') {
+      const href = cleanString(sole.getAttribute('href'));
+      const label = cleanString(sole.textContent);
+      // Only convert standalone bare/URL links, NOT prose links with custom anchor text
+      if (!href) return null;
+      if (label && /\s/.test(label)) return null;
+      const normHref = normalizeExternalUrl(href);
+      const normLabel = normalizeExternalUrl(label);
+      if (normHref && (!label || normLabel === normHref || label === href)) {
+        return parseEmbeddableVideoUrl(normHref);
+      }
+    }
+
+    return null;
+  }
+
   function sanitizeNodeInto(srcNode, destParent) {
     if (srcNode.nodeType === Node.TEXT_NODE) {
       const text = srcNode.nodeValue || '';
@@ -456,7 +610,26 @@
     }
     if (srcNode.nodeType !== Node.ELEMENT_NODE) return;
     const tag = srcNode.tagName.toUpperCase();
-    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'IFRAME' || tag === 'OBJECT' || tag === 'EMBED') return;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'OBJECT' || tag === 'EMBED') return;
+
+    // Safely allow ONLY YouTube & Google Drive iframe embeds
+    if (tag === 'IFRAME') {
+      const embedInfo = parseAllowedIframeSrc(srcNode);
+      if (embedInfo) {
+        destParent.appendChild(createVideoEmbedElement(embedInfo));
+      }
+      return;
+    }
+
+    // Automatically convert standalone YouTube / Google Drive links on their own line/paragraph
+    if (tag === 'P' || tag === 'DIV') {
+      const standalone = extractStandaloneVideoFromElement(srcNode);
+      if (standalone) {
+        destParent.appendChild(createVideoEmbedElement(standalone));
+        return;
+      }
+    }
+
     if (!ALLOWED_TAGS.has(tag)) {
       Array.from(srcNode.childNodes).forEach((child) => sanitizeNodeInto(child, destParent));
       return;
@@ -494,13 +667,31 @@
         .map((p) => p.trim())
         .filter(Boolean)
         .forEach((para) => {
-          const pEl = document.createElement('p');
           const lines = para.split(/\r?\n/);
-          lines.forEach((line, idx) => {
-            appendLinkedText(pEl, line);
-            if (idx < lines.length - 1) pEl.appendChild(document.createElement('br'));
+          let bufferedLines = [];
+
+          const flushLines = () => {
+            if (!bufferedLines.length) return;
+            const pEl = document.createElement('p');
+            bufferedLines.forEach((line, idx) => {
+              appendLinkedText(pEl, line);
+              if (idx < bufferedLines.length - 1) pEl.appendChild(document.createElement('br'));
+            });
+            container.appendChild(pEl);
+            bufferedLines = [];
+          };
+
+          lines.forEach((line) => {
+            const trimmed = line.trim();
+            const embedInfo = trimmed && !/\s/.test(trimmed) ? parseEmbeddableVideoUrl(trimmed) : null;
+            if (embedInfo) {
+              flushLines();
+              container.appendChild(createVideoEmbedElement(embedInfo));
+            } else {
+              bufferedLines.push(line);
+            }
           });
-          container.appendChild(pEl);
+          flushLines();
         });
       return;
     }

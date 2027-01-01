@@ -2792,3 +2792,48 @@ a.blog-card {
     align-self: center;
   }
 }
+
+/* Embedded YouTube & Google Drive Videos inside Article Body */
+.post-video-embed {
+  margin: 10px 0;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+  background: rgba(15, 19, 17, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--glass-highlight), 0 18px 42px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.28s var(--ease-liquid), box-shadow 0.28s var(--ease-liquid);
+}
+
+.post-video-embed:hover {
+  border-color: rgba(94, 231, 101, 0.34);
+  box-shadow:
+    var(--glass-highlight),
+    0 22px 48px rgba(0, 0, 0, 0.5),
+    0 0 28px rgba(94, 231, 101, 0.12);
+}
+
+.post-video-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #050706;
+}
+
+.post-video-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.post-video-embed.is-vertical {
+  width: min(100%, 380px);
+  margin: 12px auto;
+}
+
+.post-video-frame.is-vertical {
+  aspect-ratio: 9 / 16;
+}
