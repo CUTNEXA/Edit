@@ -188,8 +188,9 @@ jobs:
           if title_count == 0:
               raise SystemExit("Error: Could not find <title> in index.html")
 
-          # Update meta description, Open Graph, and Twitter Card tags
+          # Update meta description, application-name, Open Graph, and Twitter Card tags
           html = update_meta_content(html, "name", "description", description)
+          html = update_meta_content(html, "name", "application-name", brand)
           html = update_meta_content(html, "property", "og:site_name", brand)
           html = update_meta_content(html, "property", "og:title", page_title)
           html = update_meta_content(html, "property", "og:description", description)
@@ -265,6 +266,7 @@ jobs:
                   updated_nodes += 1
               elif node_type == "WebSite":
                   node["name"] = brand
+                  node["alternateName"] = [page_title, "cutnexa.github.io"]
                   node["description"] = bio_short or description
 
           if updated_nodes == 0:
@@ -314,6 +316,7 @@ jobs:
                       return ""
 
               def resolve_abs_image(raw_img):
+                  from urllib.parse import quote
                   s = clean_str(raw_img)
                   if not s:
                       return ""
@@ -324,7 +327,8 @@ jobs:
                   if not re.match(r"^https?://", val, re.I) and not val.startswith("//") and not re.match(r"^[a-z][a-z0-9+.-]*:", val, re.I):
                       if ".." in val:
                           return ""
-                      return "https://cutnexa.github.io/" + val.lstrip("./")
+                      encoded = "/".join(quote(seg, safe="") for seg in val.lstrip("./").split("/") if seg)
+                      return "https://cutnexa.github.io/" + encoded
                   return normalize_url(val)
 
               def strip_tags(raw_html):
@@ -358,8 +362,8 @@ jobs:
                   entry = {
                       "@type": "BlogPosting",
                       "headline": headline_val,
-                      "url": f"https://cutnexa.github.io/blog.html#post-{slug}",
-                      "mainEntityOfPage": f"https://cutnexa.github.io/blog.html#post-{slug}",
+                      "url": f"https://cutnexa.github.io/post.html?slug={slug}",
+                      "mainEntityOfPage": f"https://cutnexa.github.io/post.html?slug={slug}",
                       "articleSection": category_val,
                       "author": {"@type": "Person", "@id": "https://cutnexa.github.io/#person", "name": name},
                       "publisher": {"@type": "Organization", "@id": "https://cutnexa.github.io/#organization", "name": brand},
@@ -383,6 +387,7 @@ jobs:
                   "description": blog_desc,
                   "url": "https://cutnexa.github.io/blog.html",
                   "inLanguage": "en-IN",
+                  "isPartOf": {"@id": "https://cutnexa.github.io/#website"},
                   "author": {"@id": "https://cutnexa.github.io/#person"},
                   "publisher": {"@id": "https://cutnexa.github.io/#organization"},
                   "blogPost": [item[2] for item in blog_posts_schema],
@@ -400,6 +405,7 @@ jobs:
                   flags=re.S | re.I,
               )
               blog_html = update_meta_content(blog_html, "name", "description", blog_desc)
+              blog_html = update_meta_content(blog_html, "name", "application-name", brand)
               blog_html = update_meta_content(blog_html, "property", "og:site_name", brand)
               blog_html = update_meta_content(blog_html, "property", "og:title", blog_title)
               blog_html = update_meta_content(blog_html, "property", "og:description", blog_desc)
@@ -424,34 +430,115 @@ jobs:
                   print(f"Synced BlogPosting schema ({len(blog_posts_schema)} posts) in blog.html.")
           PY
 
-      - name: Update sitemap.xml lastmod
+      - name: Update sitemap.xml lastmod and blog post URLs
         run: |
           if ! git diff --quiet data.json || [ -n "$(git status --porcelain data.json)" ]; then
             TODAY_IST="$(TZ=Asia/Kolkata date +%Y-%m-%d)"
             export TODAY_IST
             python3 - <<'PY'
+          import datetime
+          import json
           import os
           import re
+          import xml.sax.saxutils as xml_utils
+          from urllib.parse import quote
 
           today = os.environ["TODAY_IST"]
-          with open("sitemap.xml", "r", encoding="utf-8") as f:
-              sitemap = f.read()
 
-          new_sitemap, count = re.subn(
-              r"<lastmod>[^<]*</lastmod>",
-              f"<lastmod>{today}</lastmod>",
-              sitemap,
-          )
-          if count == 0:
-              raise SystemExit("Error: No <lastmod> tag found in sitemap.xml")
+          def clean_str(v):
+              return "" if v is None else str(v).strip()
+
+          def get_field(obj, lower_map, candidates, default=""):
+              for k in candidates:
+                  if k in obj:
+                      val = clean_str(obj[k])
+                      if val:
+                          return val
+              for k in candidates:
+                  val = clean_str(lower_map.get(k.lower()))
+                  if val:
+                      return val
+              return default
+
+          def slugify_post(text, idx):
+              s = re.sub(r"[^\w\s-]", "", clean_str(text).lower())
+              s = re.sub(r"\s+", "-", s)
+              s = re.sub(r"-+", "-", s).strip("-")[:64]
+              return s or f"post-{idx + 1}"
+
+          def parse_iso_date(raw_date):
+              s = clean_str(raw_date)
+              if not s:
+                  return ""
+              for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y"):
+                  try:
+                      return datetime.datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+                  except ValueError:
+                      pass
+              try:
+                  return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).strftime("%Y-%m-%d")
+              except ValueError:
+                  return ""
+
+          with open("data.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          raw_blog = data.get("blog") or data.get("Blog") or data.get("posts") or data.get("Posts") or []
+          if not isinstance(raw_blog, list):
+              raw_blog = []
+
+          urls = [
+              ("https://cutnexa.github.io/", today, "weekly", "1.0"),
+              ("https://cutnexa.github.io/blog.html", today, "weekly", "0.8"),
+          ]
+
+          seen_slugs = set()
+          post_entries = []
+          for idx, post in enumerate(raw_blog):
+              if not isinstance(post, dict):
+                  continue
+              p_low = {str(k).lower(): v for k, v in post.items()}
+              show_val = get_field(post, p_low, ("Show", "Published", "Visible"), "").lower()
+              if show_val and show_val not in ("yes", "true", "1"):
+                  continue
+              headline = get_field(post, p_low, ("Headline", "Title"), "Untitled Post")
+              date_iso = parse_iso_date(get_field(post, p_low, ("Date",), "")) or today
+              base_slug = slugify_post(headline, idx)
+              slug = base_slug
+              n = 2
+              while slug in seen_slugs:
+                  slug = f"{base_slug}-{n}"
+                  n += 1
+              seen_slugs.add(slug)
+              post_url = f"https://cutnexa.github.io/post.html?slug={quote(slug, safe='-')}"
+              post_entries.append((date_iso, idx, post_url))
+
+          post_entries.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+          for date_iso, _, post_url in post_entries:
+              urls.append((post_url, date_iso, "monthly", "0.7"))
+
+          lines = [
+              '<?xml version="1.0" encoding="UTF-8"?>',
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ]
+          for loc, lastmod, changefreq, priority in urls:
+              lines.extend([
+                  "  <url>",
+                  f"    <loc>{xml_utils.escape(loc)}</loc>",
+                  f"    <lastmod>{xml_utils.escape(lastmod)}</lastmod>",
+                  f"    <changefreq>{changefreq}</changefreq>",
+                  f"    <priority>{priority}</priority>",
+                  "  </url>",
+              ])
+          lines.append("</urlset>")
 
           with open("sitemap.xml", "w", encoding="utf-8") as f:
-              f.write(new_sitemap)
+              f.write("\n".join(lines) + "\n")
 
-          print(f"Updated sitemap.xml <lastmod> to {today}.")
+          print(f"Updated sitemap.xml with {len(urls)} URLs (including {len(post_entries)} blog posts) as of {today}.")
           PY
           else
-            echo "data.json unchanged; skipping sitemap.xml lastmod update."
+            echo "data.json unchanged; skipping sitemap.xml update."
           fi
 
       - name: Commit and push updated data.json, index.html, blog.html, and sitemap.xml
