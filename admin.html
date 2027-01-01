@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>CUTNEXA CMS — Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
+
+  <style>
+    :root {
+      --wp-bg: #f0f0f1;
+      --wp-bg-soft: #f6f7f7;
+      --wp-surface: #ffffff;
+      --wp-border: #dcdcde;
+      --wp-border-strong: #8c8f94;
+      --wp-text: #1d2327;
+      --wp-text-muted: #50575e;
+      --wp-text-subtle: #646970;
+      --wp-blue: #2271b1;
+      --wp-blue-hover: #135e96;
+      --wp-blue-soft: #f0f6fc;
+      --wp-green: #00a32a;
+      --wp-green-soft: #edfaef;
+      --wp-red: #d63638;
+      --wp-red-hover: #b32d2e;
+      --wp-red-soft: #fcf0f1;
+      --wp-sidebar-w: 224px;
+      --wp-topbar-h: 52px;
+      --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--wp-text);
+      background: var(--wp-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    a {
+      color: var(--wp-blue);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: var(--wp-blue-hover);
+      text-decoration: underline;
+    }
+
+    /* Buttons */
+    .wp-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 4px;
+      border: 1px solid var(--wp-border-strong);
+      background: var(--wp-bg-soft);
+      color: var(--wp-text);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .wp-btn:hover:not(:disabled) {
+      background: #f0f0f1;
+      border-color: #646970;
+    }
+
+    .wp-btn:focus-visible {
+      outline: 2px solid var(--wp-blue);
+      outline-offset: 1px;
+    }
+
+    .wp-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .wp-btn-primary {
+      background: var(--wp-blue);
+      border-color: var(--wp-blue);
+      color: #ffffff;
+    }
+
+    .wp-btn-primary:hover:not(:disabled) {
+      background: var(--wp-blue-hover);
+      border-color: var(--wp-blue-hover);
+      color: #ffffff;
+    }
+
+    .wp-btn-danger-link {
+      min-height: auto;
+      padding: 2px 4px;
+      border: 0;
+      background: transparent;
+      color: var(--wp-red);
+      font-weight: 500;
+      font-size: 13px;
+    }
+
+    .wp-btn-danger-link:hover:not(:disabled) {
+      background: transparent;
+      color: var(--wp-red-hover);
+      text-decoration: underline;
+    }
+
+    .wp-btn-link {
+      min-height: auto;
+      padding: 2px 4px;
+      border: 0;
+      background: transparent;
+      color: var(--wp-blue);
+      font-weight: 500;
+      font-size: 13px;
+    }
+
+    .wp-btn-link:hover:not(:disabled) {
+      background: transparent;
+      color: var(--wp-blue-hover);
+      text-decoration: underline;
+    }
+
+    .wp-btn-sm {
+      min-height: 30px;
+      padding: 0 11px;
+      font-size: 12.5px;
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      display: inline-block;
+      animation: wpSpin 0.65s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .spinner-dark {
+      border-color: rgba(29, 35, 39, 0.25);
+      border-top-color: var(--wp-blue);
+    }
+
+    @keyframes wpSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* Form Controls */
+    .field-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--wp-text);
+    }
+
+    .field-hint {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--wp-text-subtle);
+      line-height: 1.45;
+    }
+
+    .wp-input,
+    .wp-select {
+      width: 100%;
+      min-height: 38px;
+      padding: 7px 11px;
+      border: 1px solid var(--wp-border-strong);
+      border-radius: 4px;
+      background: var(--wp-surface);
+      color: var(--wp-text);
+      font-size: 14px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .wp-input:focus,
+    .wp-select:focus {
+      outline: none;
+      border-color: var(--wp-blue);
+      box-shadow: 0 0 0 1px var(--wp-blue);
+    }
+
+    /* =====================================================================
+       Login View
+       ===================================================================== */
+    .login-view {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--wp-bg);
+    }
+
+    .login-wrap {
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .login-brand {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .login-brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      background: var(--wp-blue);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .login-brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--wp-text);
+      letter-spacing: -0.01em;
+    }
+
+    .login-brand p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--wp-text-subtle);
+    }
+
+    .login-card {
+      background: var(--wp-surface);
+      border: 1px solid var(--wp-border);
+      border-radius: 4px;
+      padding: 26px 24px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .login-field {
+      margin-bottom: 16px;
+    }
+
+    .password-field-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .password-field-wrap .wp-input {
+      padding-right: 62px;
+    }
+
+    .password-toggle {
+      position: absolute;
+      right: 8px;
+      padding: 4px 8px;
+      border: 0;
+      background: transparent;
+      color: var(--wp-blue);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .password-toggle:hover {
+      color: var(--wp-blue-hover);
+    }
+
+    .login-error {
+      margin-bottom: 16px;
+      padding: 10px 12px;
+      background: var(--wp-red-soft);
+      border-left: 4px solid var(--wp-red);
+      border-radius: 2px;
+      color: var(--wp-text);
+      font-size: 13px;
+    }
+
+    .login-submit {
+      width: 100%;
+      min-height: 40px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .login-foot {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--wp-text-subtle);
+    }
+
+    /* =====================================================================
+       Dashboard Shell
+       ===================================================================== */
+    .dashboard-view {
+      min-height: 100vh;
+      background: var(--wp-bg-soft);
+    }
+
+    .wp-topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      height: var(--wp-topbar-h);
+      background: var(--wp-surface);
+      border-bottom: 1px solid var(--wp-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .sidebar-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 4px;
+      border: 1px solid var(--wp-border);
+      background: var(--wp-bg-soft);
+      color: var(--wp-text);
+      cursor: pointer;
+    }
+
+    .sidebar-toggle:hover {
+      background: #f0f0f1;
+    }
+
+    .topbar-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--wp-text);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .topbar-brand-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--wp-blue);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .topbar-user {
+      display: none;
+      font-size: 13px;
+      color: var(--wp-text-muted);
+      padding: 4px 10px;
+      background: var(--wp-bg-soft);
+      border: 1px solid var(--wp-border);
+      border-radius: 999px;
+    }
+
+    .wp-sidebar-overlay {
+      position: fixed;
+      inset: var(--wp-topbar-h) 0 0 0;
+      background: rgba(0, 0, 0, 0.28);
+      z-index: 25;
+    }
+
+    .wp-sidebar {
+      position: fixed;
+      top: var(--wp-topbar-h);
+      left: 0;
+      bottom: 0;
+      z-index: 30;
+      width: var(--wp-sidebar-w);
+      background: var(--wp-surface);
+      border-right: 1px solid var(--wp-border);
+      padding: 16px 10px;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      overflow-y: auto;
+    }
+
+    .wp-sidebar.is-open {
+      transform: translateX(0);
+    }
+
+    .sidebar-section-label {
+      padding: 4px 10px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--wp-text-subtle);
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sidebar-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 4px;
+      border: 0;
+      background: transparent;
+      color: var(--wp-text-muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .sidebar-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .sidebar-item:hover {
+      background: var(--wp-bg-soft);
+      color: var(--wp-blue);
+    }
+
+    .sidebar-item.is-active {
+      background: var(--wp-blue-soft);
+      color: var(--wp-blue);
+      font-weight: 600;
+    }
+
+    .sidebar-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--wp-bg);
+      border: 1px solid var(--wp-border);
+      color: var(--wp-text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .sidebar-item.is-active .sidebar-count {
+      background: #ffffff;
+      border-color: rgba(34, 113, 177, 0.25);
+      color: var(--wp-blue);
+    }
+
+    .wp-main {
+      padding: calc(var(--wp-topbar-h) + 22px) 16px 48px;
+      min-height: 100vh;
+    }
+
+    .wp-content {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* Notices */
+    .wp-notice {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding: 11px 14px;
+      background: var(--wp-surface);
+      border: 1px solid var(--wp-border);
+      border-left-width: 4px;
+      border-radius: 3px;
+      font-size: 13.5px;
+      color: var(--wp-text);
+    }
+
+    .wp-notice-success {
+      border-left-color: var(--wp-green);
+      background: var(--wp-green-soft);
+    }
+
+    .wp-notice-error {
+      border-left-color: var(--wp-red);
+      background: var(--wp-red-soft);
+    }
+
+    .wp-notice-info {
+      border-left-color: var(--wp-blue);
+      background: var(--wp-blue-soft);
+    }
+
+    .wp-notice-dismiss {
+      border: 0;
+      background: transparent;
+      color: var(--wp-text-subtle);
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 1;
+      padding: 0 2px;
+    }
+
+    .wp-notice-dismiss:hover {
+      color: var(--wp-text);
+    }
+
+    /* Page Headers */
+    .page-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .page-title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--wp-text);
+      letter-spacing: -0.015em;
+    }
+
+    .page-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Status Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .badge-editing {
+      color: #8a4b00;
+      background: #fff8e5;
+      border-color: #f0d799;
+    }
+
+    .badge-cat-video {
+      color: #135e96;
+      background: var(--wp-blue-soft);
+      border-color: #c5d9ed;
+    }
+
+    .badge-cat-journal {
+      color: #007017;
+      background: var(--wp-green-soft);
+      border-color: #b8e6bf;
+    }
+
+    /* =====================================================================
+       Write Post View (2-Column WordPress Editor Layout)
+       ===================================================================== */
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .editor-main {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .headline-input {
+      width: 100%;
+      padding: 13px 16px;
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--wp-text);
+      background: var(--wp-surface);
+      border: 1px solid var(--wp-border);
+      border-radius: 4px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .headline-input::placeholder {
+      color: #8c8f94;
+      font-weight: 500;
+    }
+
+    .headline-input:focus {
+      outline: none;
+      border-color: var(--wp-blue);
+      box-shadow: 0 0 0 1px var(--wp-blue);
+    }
+
+    /* Quill.js WordPress-Style Surface */
+    .editor-surface {
+      background: var(--wp-surface);
+      border: 1px solid var(--wp-border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .editor-surface .ql-toolbar.ql-snow {
+      border: 0;
+      border-bottom: 1px solid var(--wp-border);
+      background: var(--wp-bg-soft);
+      padding: 10px 12px;
+      font-family: var(--font-ui);
+    }
+
+    .editor-surface .ql-container.ql-snow {
+      border: 0;
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.72;
+      color: var(--wp-text);
+      min-height: 360px;
+    }
+
+    .editor-surface .ql-editor {
+      min-height: 360px;
+      padding: 18px 20px;
+    }
+
+    .editor-surface .ql-editor.ql-blank::before {
+      color: #8c8f94;
+      font-style: normal;
+      left: 20px;
+    }
+
+    .editor-surface .ql-editor a {
+      color: var(--wp-blue);
+    }
+
+    .editor-surface .ql-editor blockquote {
+      border-left: 4px solid var(--wp-blue);
+      padding-left: 14px;
+      color: var(--wp-text-muted);
+    }
+
+    .editor-surface .ql-snow .ql-stroke {
+      stroke: var(--wp-text-muted);
+    }
+
+    .editor-surface .ql-snow .ql-fill {
+      fill: var(--wp-text-muted);
+    }
+
+    .editor-surface .ql-snow.ql-toolbar button:hover .ql-stroke,
+    .editor-surface .ql-snow.ql-toolbar button.ql-active .ql-stroke,
+    .editor-surface .ql-snow.ql-toolbar .ql-picker-label:hover .ql-stroke {
+      stroke: var(--wp-blue);
+    }
+
+    .editor-surface .ql-snow.ql-toolbar button:hover .ql-fill,
+    .editor-surface .ql-snow.ql-toolbar button.ql-active .ql-fill {
+      fill: var(--wp-blue);
+    }
+
+    .editor-surface .ql-snow.ql-toolbar button.ql-active,
+    .editor-surface .ql-snow.ql-toolbar button:hover {
+      color: var(--wp-blue);
+    }
+
+    /* Meta Boxes (Right Sidebar) */
+    .editor-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .meta-box {
+      background: var(--wp-surface);
+      border: 1px solid var(--wp-border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .meta-box-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--wp-border);
+      background: var(--wp-surface);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--wp-text);
+    }
+
+    .meta-box-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .meta-box-footer {
+      padding: 11px 14px;
+      background: var(--wp-bg-soft);
+      border-top: 1px solid var(--wp-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--wp-text-muted);
+    }
+
+    .status-row strong {
+      color: var(--wp-text);
+    }
+
+    /* Featured Image Box */
+    .image-file-input {
+      width: 100%;
+      font-size: 12.5px;
+      color: var(--wp-text-muted);
+    }
+
+    .image-preview-wrap {
+      border: 1px solid var(--wp-border);
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--wp-bg-soft);
+    }
+
+    .image-preview-img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+    }
+
+    .upload-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--wp-text-muted);
+      line-height: 1.4;
+    }
+
+    .upload-status.is-success {
+      color: #007017;
+    }
+
+    .upload-status.is-error {
+      color: var(--wp-red);
+    }
+
+    .image-path-box {
+      padding: 6px 8px;
+      border-radius: 3px;
+      background: var(--wp-bg-soft);
+      border: 1px solid var(--wp-border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--wp-text-muted);
+      word-break: break-all;
+    }
+
+    /* =====================================================================
+       All Posts Table
+       ===================================================================== */
+    .table-card {
+      background: var(--wp-surface);
+      border: 1px solid var(--wp-border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .wp-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+    }
+
+    .wp-table th {
+      padding: 11px 14px;
+      text-align: left;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--wp-text);
+      background: var(--wp-surface);
+      border-bottom: 1px solid var(--wp-border);
+      white-space: nowrap;
+    }
+
+    .wp-table td {
+      padding: 12px 14px;
+      vertical-align: middle;
+      border-bottom: 1px solid #eceef0;
+      font-size: 13.5px;
+      color: var(--wp-text);
+    }
+
+    .wp-table tbody tr:nth-child(odd) {
+      background: #ffffff;
+    }
+
+    .wp-table tbody tr:nth-child(even) {
+      background: #f9f9f9;
+    }
+
+    .wp-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .wp-table tbody tr:hover {
+      background: var(--wp-blue-soft);
+    }
+
+    .table-thumb {
+      width: 68px;
+      height: 44px;
+      border-radius: 3px;
+      border: 1px solid var(--wp-border);
+      object-fit: cover;
+      display: block;
+      background: var(--wp-bg);
+    }
+
+    .table-thumb-empty {
+      width: 68px;
+      height: 44px;
+      border-radius: 3px;
+      border: 1px dashed var(--wp-border-strong);
+      background: var(--wp-bg-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--wp-text-subtle);
+    }
+
+    .table-headline {
+      font-weight: 600;
+      color: var(--wp-blue);
+      cursor: pointer;
+    }
+
+    .table-headline:hover {
+      color: var(--wp-blue-hover);
+      text-decoration: underline;
+    }
+
+    .table-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .action-sep {
+      color: #c3c4c7;
+    }
+
+    .table-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--wp-text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Toast */
+    .wp-toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 100;
+      max-width: 340px;
+      padding: 11px 16px;
+      border-radius: 4px;
+      background: #1d2327;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    }
+
+    .wp-toast.is-success {
+      border-left: 4px solid var(--wp-green);
+    }
+
+    .wp-toast.is-error {
+      border-left: 4px solid var(--wp-red);
+    }
+
+    /* Responsive */
+    @media (min-width: 640px) {
+      .topbar-user {
+        display: inline-flex;
+      }
+
+      .wp-main {
+        padding: calc(var(--wp-topbar-h) + 26px) 24px 56px;
+      }
+    }
+
+    @media (min-width: 900px) {
+      .sidebar-toggle,
+      .wp-sidebar-overlay {
+        display: none !important;
+      }
+
+      .wp-sidebar {
+        transform: translateX(0);
+      }
+
+      .wp-main {
+        margin-left: var(--wp-sidebar-w);
+      }
+    }
+
+    @media (min-width: 960px) {
+      .editor-grid {
+        grid-template-columns: minmax(0, 1fr) 310px;
+        gap: 22px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- =====================================================================
+       Login Screen
+       ===================================================================== -->
+  <section class="login-view" id="login-view" aria-label="Admin login">
+    <div class="login-wrap">
+      <div class="login-brand">
+        <div class="login-brand-mark" aria-hidden="true">CX</div>
+        <h1>CUTNEXA CMS</h1>
+        <p>Sign in to manage blog posts</p>
+      </div>
+
+      <form class="login-card" id="login-form" autocomplete="on">
+        <div class="login-error" id="login-error" role="alert" hidden></div>
+
+        <div class="login-field">
+          <label class="field-label" for="login-username">Username</label>
+          <input class="wp-input" id="login-username" name="username" type="text" autocomplete="username" required>
+        </div>
+
+        <div class="login-field">
+          <label class="field-label" for="login-password">Password</label>
+          <div class="password-field-wrap">
+            <input class="wp-input" id="login-password" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="password-toggle" id="password-toggle" aria-label="Show password">Show</button>
+          </div>
+        </div>
+
+        <button type="submit" class="wp-btn wp-btn-primary login-submit" id="login-submit-btn">
+          <span id="login-submit-label">Log In</span>
+        </button>
+      </form>
+
+      <p class="login-foot">Private administration portal &middot; No search indexing</p>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       Dashboard Shell
+       ===================================================================== -->
+  <div class="dashboard-view" id="dashboard-view" hidden>
+    <header class="wp-topbar">
+      <div class="topbar-left">
+        <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <div class="topbar-brand">
+          <span class="topbar-brand-dot" aria-hidden="true">CX</span>
+          <span>CUTNEXA CMS</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span class="topbar-user" id="topbar-user">Admin</span>
+        <button type="button" class="wp-btn wp-btn-sm" id="logout-btn">Logout</button>
+      </div>
+    </header>
+
+    <div class="wp-sidebar-overlay" id="sidebar-overlay" hidden></div>
+
+    <aside class="wp-sidebar" id="wp-sidebar" aria-label="CMS Navigation">
+      <div class="sidebar-section-label">Blog</div>
+      <nav class="sidebar-nav">
+        <button type="button" class="sidebar-item is-active" id="nav-write" data-view="write">
+          <span class="sidebar-item-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+            <span>Write Post</span>
+          </span>
+        </button>
+        <button type="button" class="sidebar-item" id="nav-posts" data-view="posts">
+          <span class="sidebar-item-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/>
+              <path d="M14 2v6h6"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+            <span>All Posts</span>
+          </span>
+          <span class="sidebar-count" id="sidebar-post-count">0</span>
+        </button>
+      </nav>
+    </aside>
+
+    <main class="wp-main">
+      <div class="wp-content">
+        <!-- Admin Notice Banner -->
+        <div class="wp-notice wp-notice-info" id="admin-notice" role="status" aria-live="polite" hidden>
+          <span id="admin-notice-text"></span>
+          <button type="button" class="wp-notice-dismiss" id="admin-notice-dismiss" aria-label="Dismiss notice">&times;</button>
+        </div>
+
+        <!-- View 1: Write Post -->
+        <section id="view-write" aria-label="Write Post">
+          <div class="page-header">
+            <div class="page-title-group">
+              <h1 class="page-title" id="editor-page-title">Add New Post</h1>
+              <span class="badge badge-editing" id="editing-badge" hidden>Editing Existing Post</span>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="wp-btn wp-btn-sm" id="reset-editor-btn" hidden>Write New Post</button>
+            </div>
+          </div>
+
+          <form id="post-form" class="editor-grid" novalidate>
+            <div class="editor-main">
+              <div>
+                <label class="field-label" for="post-headline" hidden>Headline</label>
+                <input
+                  type="text"
+                  id="post-headline"
+                  class="headline-input"
+                  placeholder="Add title / headline"
+                  required
+                >
+              </div>
+
+              <div class="editor-surface">
+                <div id="editor-container" aria-label="Post content editor"></div>
+              </div>
+            </div>
+
+            <aside class="editor-sidebar" aria-label="Post settings">
+              <!-- Publish Box -->
+              <div class="meta-box">
+                <div class="meta-box-header">Publish</div>
+                <div class="meta-box-body">
+                  <div class="status-row">
+                    <span>Mode:</span>
+                    <strong id="publish-mode-label">New Draft</strong>
+                  </div>
+                  <div>
+                    <label class="field-label" for="post-date">Publish Date</label>
+                    <input type="date" id="post-date" class="wp-input" required>
+                  </div>
+                </div>
+                <div class="meta-box-footer">
+                  <button type="button" class="wp-btn-danger-link" id="cancel-edit-btn" hidden>Cancel Edit</button>
+                  <button type="submit" class="wp-btn wp-btn-primary" id="publish-btn">
+                    <span id="publish-btn-label">Publish Post</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Category Box -->
+              <div class="meta-box">
+                <div class="meta-box-header">Category</div>
+                <div class="meta-box-body">
+                  <label class="field-label" for="post-category">Select Category</label>
+                  <select id="post-category" class="wp-select">
+                    <option value="Video Editing">Video Editing</option>
+                    <option value="Journal">Journal</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Featured Image Box -->
+              <div class="meta-box">
+                <div class="meta-box-header">Featured Image</div>
+                <div class="meta-box-body">
+                  <div>
+                    <label class="field-label" for="post-image-file">Upload Image</label>
+                    <input type="file" id="post-image-file" class="image-file-input" accept="image/*">
+                    <p class="field-hint">Images upload automatically and return a repository path.</p>
+                  </div>
+
+                  <div class="upload-status" id="upload-status" hidden></div>
+
+                  <div class="image-preview-wrap" id="image-preview-wrap" hidden>
+                    <img id="image-preview-img" class="image-preview-img" src="" alt="Featured image preview">
+                  </div>
+
+                  <div id="image-path-wrap" hidden>
+                    <div class="image-path-box" id="image-path-display"></div>
+                    <button type="button" class="wp-btn-danger-link" id="remove-image-btn" style="margin-top: 6px;">Remove featured image</button>
+                  </div>
+
+                  <div>
+                    <label class="field-label" for="post-image-alt">Image Alt Text</label>
+                    <input type="text" id="post-image-alt" class="wp-input" placeholder="Defaults to post headline if blank">
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </form>
+        </section>
+
+        <!-- View 2: All Posts -->
+        <section id="view-posts" aria-label="All Posts" hidden>
+          <div class="page-header">
+            <div class="page-title-group">
+              <h1 class="page-title">All Posts</h1>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="wp-btn wp-btn-sm" id="refresh-posts-btn">Refresh</button>
+              <button type="button" class="wp-btn wp-btn-primary wp-btn-sm" id="add-new-from-list-btn">Add New</button>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-scroll">
+              <table class="wp-table" id="posts-table">
+                <thead>
+                  <tr>
+                    <th style="width: 92px;">Thumbnail</th>
+                    <th>Headline</th>
+                    <th style="width: 140px;">Category</th>
+                    <th style="width: 130px;">Date</th>
+                    <th style="width: 130px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="posts-tbody"></tbody>
+              </table>
+            </div>
+            <div class="table-state" id="posts-state" hidden></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="wp-toast" id="admin-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+  <script src="./admin.js" defer></script>
+</body>
+</html>
