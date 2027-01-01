@@ -69,6 +69,8 @@
     els.imagePathDisplay = document.getElementById('image-path-display');
     els.removeImageBtn = document.getElementById('remove-image-btn');
     els.postImageAlt = document.getElementById('post-image-alt');
+    els.postShowDownload = document.getElementById('post-show-download');
+    els.postDownloadUrl = document.getElementById('post-download-url');
 
     els.viewPosts = document.getElementById('view-posts');
     els.refreshPostsBtn = document.getElementById('refresh-posts-btn');
@@ -113,14 +115,67 @@
     return todayIso();
   }
 
-  function resolvePreviewSrc(rawPath) {
-    const str = cleanString(rawPath);
-    if (!str) return '';
-    if (/^(?:https?:)?\/\//i.test(str) || str.startsWith('data:image/')) {
-      return str;
+  const SITE_ORIGIN = 'https://cutnexa.github.io/';
+
+  function decodeSafe(seg) {
+    try {
+      return decodeURIComponent(seg);
+    } catch {
+      return seg;
     }
-    if (str.includes('..')) return '';
-    return str.startsWith('./') || str.startsWith('/') ? str : `./${str}`;
+  }
+
+  function encodeRelativePath(raw) {
+    return raw
+      .replace(/^\.?\//, '')
+      .split('/')
+      .filter(Boolean)
+      .map((seg) => encodeURIComponent(decodeSafe(seg)))
+      .join('/');
+  }
+
+  function resolvePreviewCandidates(rawPath) {
+    const str = cleanString(rawPath);
+    if (!str) return [];
+    if (str.startsWith('data:image/')) return [str];
+    if (/^(?:https?:)?\/\//i.test(str)) {
+      const url = str.startsWith('//') ? `https:${str}` : str;
+      const driveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
+        url.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i);
+      if (driveMatch && driveMatch[1]) {
+        return [
+          `https://drive.google.com/thumbnail?id=${driveMatch[1]}&sz=w1200`,
+          `https://lh3.googleusercontent.com/d/${driveMatch[1]}=w1200`,
+        ];
+      }
+      return [url];
+    }
+    if (str.includes('..')) return [];
+    const encoded = encodeRelativePath(str);
+    return [`./${encoded}`, `${SITE_ORIGIN}${encoded}`];
+  }
+
+  function resolvePreviewSrc(rawPath) {
+    const candidates = resolvePreviewCandidates(rawPath);
+    return candidates.length > 0 ? candidates[0] : '';
+  }
+
+  function applyImgWithFallback(imgEl, candidates, onAllFailed) {
+    if (!imgEl || !candidates || candidates.length === 0) {
+      if (onAllFailed) onAllFailed();
+      return;
+    }
+    let idx = 0;
+    imgEl.onerror = () => {
+      idx += 1;
+      if (idx < candidates.length) {
+        imgEl.src = candidates[idx];
+      } else {
+        imgEl.onerror = null;
+        if (onAllFailed) onAllFailed();
+      }
+    };
+    imgEl.src = candidates[0];
   }
 
   function getPostField(post, keys) {
@@ -360,12 +415,22 @@
     els.uploadStatus.hidden = false;
   }
 
-  function updateImagePreview(previewSrc, storedPath) {
+  function updateImagePreview(previewInput, storedPath) {
     state.imagePath = cleanString(storedPath);
-    if (previewSrc) {
-      els.imagePreviewImg.src = previewSrc;
+    const candidates = Array.isArray(previewInput)
+      ? previewInput
+      : previewInput
+      ? resolvePreviewCandidates(previewInput)
+      : [];
+
+    if (candidates.length > 0) {
       els.imagePreviewWrap.hidden = false;
+      applyImgWithFallback(els.imagePreviewImg, candidates, () => {
+        // Hide broken thumbnail visual, but NEVER wipe state.imagePath!
+        els.imagePreviewWrap.hidden = true;
+      });
     } else {
+      els.imagePreviewImg.onerror = null;
       els.imagePreviewImg.src = '';
       els.imagePreviewWrap.hidden = true;
     }
@@ -393,8 +458,10 @@
     els.postCategory.value = 'Video Editing';
     els.postImageAlt.value = '';
     els.postImageFile.value = '';
+    if (els.postShowDownload) els.postShowDownload.value = 'Hide';
+    if (els.postDownloadUrl) els.postDownloadUrl.value = '';
     els.uploadStatus.hidden = true;
-    updateImagePreview('', '');
+    updateImagePreview([], '');
     setEditorHtml('');
   }
 
@@ -481,6 +548,8 @@
 
     const isEditing = state.editingRow !== null && state.editingRow !== undefined && state.editingRow !== '';
     const action = isEditing ? 'updatePost' : 'savePost';
+    const showDownload = els.postShowDownload && els.postShowDownload.value === 'Show' ? 'Show' : 'Hide';
+    const downloadUrl = els.postDownloadUrl ? cleanString(els.postDownloadUrl.value) : '';
     const payload = {
       action,
       username: state.session.username,
@@ -491,9 +560,14 @@
       Blog: blogHtml,
       Image: state.imagePath,
       ImageAlt: imageAlt,
+      ShowDownload: showDownload,
+      DownloadUrl: downloadUrl,
     };
     if (isEditing) {
       payload.row = state.editingRow;
+      if (!state.imagePath) {
+        payload.RemoveImage = true;
+      }
     }
 
     state.isSaving = true;
@@ -556,6 +630,8 @@
     const bodyHtml = getPostField(post, ['Blog', 'Content', 'Body']);
     const imgPath = getPostField(post, ['Image', 'Image_URL', 'Thumbnail']);
     const imgAlt = getPostField(post, ['ImageAlt', 'Image Alt', 'Image_Alt']);
+    const showDownload = getPostField(post, ['ShowDownload', 'Show Download', 'Show_Download']);
+    const downloadUrl = getPostField(post, ['DownloadUrl', 'Download URL', 'Download_URL', 'Download']);
 
     state.editingRow = row;
     els.editorPageTitle.textContent = 'Edit Post';
@@ -569,9 +645,16 @@
     els.postDate.value = date;
     els.postCategory.value = category === 'Journal' ? 'Journal' : 'Video Editing';
     els.postImageAlt.value = imgAlt;
+    if (els.postShowDownload) {
+      els.postShowDownload.value = showDownload.toLowerCase() === 'show' ? 'Show' : 'Hide';
+    }
+    if (els.postDownloadUrl) {
+      els.postDownloadUrl.value = downloadUrl;
+    }
     els.postImageFile.value = '';
     els.uploadStatus.hidden = true;
-    updateImagePreview(resolvePreviewSrc(imgPath), imgPath);
+    // Always populate preview & preserve saved Image path even without a fresh upload
+    updateImagePreview(resolvePreviewCandidates(imgPath), imgPath);
     setEditorHtml(bodyHtml);
 
     switchView('write');
@@ -623,17 +706,16 @@
       const date = getPostField(post, ['Date']) || '—';
       const imgPath = getPostField(post, ['Image', 'Image_URL', 'Thumbnail']);
       const imgAlt = getPostField(post, ['ImageAlt', 'Image Alt', 'Image_Alt']) || headline;
-      const previewSrc = resolvePreviewSrc(imgPath);
+      const previewCandidates = resolvePreviewCandidates(imgPath);
 
       // Thumbnail
       const tdThumb = document.createElement('td');
-      if (previewSrc) {
+      if (previewCandidates.length > 0) {
         const img = document.createElement('img');
         img.className = 'table-thumb';
-        img.src = previewSrc;
         img.alt = imgAlt;
         img.loading = 'lazy';
-        img.addEventListener('error', () => {
+        applyImgWithFallback(img, previewCandidates, () => {
           const emptyBox = document.createElement('div');
           emptyBox.className = 'table-thumb-empty';
           emptyBox.textContent = 'No img';

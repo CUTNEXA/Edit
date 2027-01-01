@@ -210,14 +210,26 @@
       return { candidates: [], absoluteUrl: '' };
     }
 
-    // Relative local path like images/blog/filename.webp
+    // Relative local path like images/blog/filename.webp or Photo gallery/filename.webp
     if (!/^https?:\/\//i.test(cleaned) && !cleaned.startsWith('//') && !/^[a-z][a-z0-9+.-]*:/i.test(cleaned)) {
       if (cleaned.includes('..')) return { candidates: [], absoluteUrl: '' };
-      const normalizedRel = cleaned.startsWith('./') || cleaned.startsWith('/') ? cleaned : `./${cleaned}`;
-      const absPath = cleaned.replace(/^\.?\//, '');
+      const encoded = cleaned
+        .replace(/^\.?\//, '')
+        .split('/')
+        .filter(Boolean)
+        .map((seg) => {
+          try {
+            return encodeURIComponent(decodeURIComponent(seg));
+          } catch {
+            return encodeURIComponent(seg);
+          }
+        })
+        .join('/');
+      const localSrc = `./${encoded}`;
+      const absUrl = `${SITE_ORIGIN}${encoded}`;
       return {
-        candidates: [normalizedRel],
-        absoluteUrl: `${SITE_ORIGIN}${absPath}`,
+        candidates: [localSrc, absUrl],
+        absoluteUrl: absUrl,
       };
     }
 
@@ -469,14 +481,15 @@
       description: `Video editing tutorials, motion graphics workflows, and personal journal entries on ${state.brandName} by ${state.authorName}.`,
       url: `${SITE_ORIGIN}blog.html`,
       inLanguage: 'en-IN',
+      isPartOf: { '@id': `${SITE_ORIGIN}#website` },
       author: { '@id': `${SITE_ORIGIN}#person` },
       publisher: { '@id': `${SITE_ORIGIN}#organization` },
       blogPost: posts.map((post) => {
         const item = {
           '@type': 'BlogPosting',
           headline: post.headline,
-          url: `${SITE_ORIGIN}blog.html#post-${post.slug}`,
-          mainEntityOfPage: `${SITE_ORIGIN}blog.html#post-${post.slug}`,
+          url: `${SITE_ORIGIN}post.html?slug=${encodeURIComponent(post.slug)}`,
+          mainEntityOfPage: `${SITE_ORIGIN}post.html?slug=${encodeURIComponent(post.slug)}`,
           articleSection: post.category,
           author: {
             '@type': 'Person',
@@ -538,6 +551,8 @@
 
     const title = `Blog — ${state.brandName} by ${state.authorName}`;
     document.title = title;
+    const appName = document.querySelector('meta[name="application-name"]');
+    if (appName) appName.setAttribute('content', state.brandName);
     const ogSite = document.querySelector('meta[property="og:site_name"]');
     if (ogSite) ogSite.setAttribute('content', state.brandName);
     const ogTitle = document.querySelector('meta[property="og:title"]');
@@ -778,9 +793,9 @@
 
     const [latest, ...rest] = filtered;
 
-    // Featured Latest Post (image left, details right on desktop; stacked on mobile)
-    const featuredCard = makeEl('button', 'glass-card featured-post-card');
-    featuredCard.type = 'button';
+    // Featured Latest Post (opens dedicated post.html in same tab)
+    const featuredCard = makeEl('a', 'glass-card featured-post-card');
+    featuredCard.href = `./post.html?slug=${encodeURIComponent(latest.slug)}`;
     featuredCard.setAttribute('aria-label', `Read featured post: ${latest.headline}`);
 
     featuredCard.appendChild(createPostMedia(latest, 'featured-post-media', 'featured-post-img', { eager: true }));
@@ -807,13 +822,12 @@
     fBody.appendChild(readCta);
 
     featuredCard.appendChild(fBody);
-    featuredCard.addEventListener('click', () => openReaderModal(latest));
     els.featuredPost.appendChild(featuredCard);
 
-    // Remaining Posts Grid
+    // Remaining Posts Grid (each opens dedicated post.html in same tab)
     rest.forEach((post) => {
-      const card = makeEl('button', 'glass-card blog-card');
-      card.type = 'button';
+      const card = makeEl('a', 'glass-card blog-card');
+      card.href = `./post.html?slug=${encodeURIComponent(post.slug)}`;
       card.setAttribute('aria-label', `Read article: ${post.headline}`);
 
       card.appendChild(createPostMedia(post, 'blog-card-thumb', 'blog-card-img', { eager: false }));
@@ -842,83 +856,12 @@
 
       body.appendChild(footer);
       card.appendChild(body);
-      card.addEventListener('click', () => openReaderModal(post));
       els.blogGrid.appendChild(card);
     });
   }
 
-  /* ------------------------------------------------------------------------
-     Reader Modal
-     ------------------------------------------------------------------------ */
-
-  function openReaderModal(post) {
-    if (!els.modal || !post) return;
-    state.lastFocusedEl = document.activeElement;
-
-    els.readerCategory.textContent = post.category;
-    els.readerCategory.hidden = !post.category;
-
-    if (post.dateLabel) {
-      els.readerDate.textContent = post.dateLabel;
-      if (post.dateIso) els.readerDate.setAttribute('datetime', post.dateIso);
-      else els.readerDate.removeAttribute('datetime');
-      els.readerDate.hidden = false;
-    } else {
-      els.readerDate.hidden = true;
-    }
-
-    els.readerReadTime.textContent = post.readTime;
-    els.readerReadTime.hidden = !post.readTime;
-    els.readerTitle.textContent = post.headline;
-
-    if (post.imageCandidates.length > 0) {
-      els.readerImageWrap.hidden = false;
-      els.readerImage.alt = post.imageAlt;
-      let idx = 0;
-      els.readerImage.onerror = () => {
-        idx += 1;
-        if (idx < post.imageCandidates.length) {
-          els.readerImage.src = post.imageCandidates[idx];
-        } else {
-          els.readerImageWrap.hidden = true;
-        }
-      };
-      els.readerImage.src = post.imageCandidates[idx];
-    } else {
-      els.readerImage.src = '';
-      els.readerImageWrap.hidden = true;
-    }
-
-    renderSanitizedBlogBody(els.readerBody, post.bodyRaw);
-
-    els.modal.hidden = false;
-    els.modal.scrollTop = 0;
-    document.body.classList.add('modal-open');
-    els.readerCloseBtn.focus();
-
-    if (history.replaceState) {
-      history.replaceState(null, '', `#post-${post.slug}`);
-    }
-  }
-
-  function closeReaderModal() {
-    if (!els.modal || els.modal.hidden) return;
-    els.modal.hidden = true;
-    document.body.classList.remove('modal-open');
-    if (history.replaceState && window.location.hash.startsWith('#post-')) {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
-    if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
-      state.lastFocusedEl.focus();
-    }
-  }
-
   function maybeOpenFromHash() {
-    const hash = window.location.hash;
-    if (!hash || !hash.startsWith('#post-')) return;
-    const slug = hash.slice(6);
-    const match = state.posts.find((p) => p.slug === slug);
-    if (match) openReaderModal(match);
+    // Dedicated article pages (post.html?slug=...) handle direct post links
   }
 
   /* ------------------------------------------------------------------------
@@ -956,20 +899,9 @@
       els.retryBtn.addEventListener('click', () => loadBlogData());
     }
 
-    if (els.readerCloseBtn) {
-      els.readerCloseBtn.addEventListener('click', closeReaderModal);
-    }
-
-    if (els.modal) {
-      els.modal.addEventListener('click', (event) => {
-        if (event.target === els.modal) closeReaderModal();
-      });
-    }
-
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        if (els.modal && !els.modal.hidden) closeReaderModal();
-        else if (els.mobileDrawer && !els.mobileDrawer.hidden) toggleMobileDrawer(false);
+      if (event.key === 'Escape' && els.mobileDrawer && !els.mobileDrawer.hidden) {
+        toggleMobileDrawer(false);
       }
     });
   }
